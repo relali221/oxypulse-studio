@@ -3,1457 +3,1027 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OxyMonitor — Plateforme de Suivi Physiologique PPG & HRV</title>
+  <title>OxyPulse Studio — Suivi Physiologique & Web Bluetooth</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
     }
-    /* Animation douce pour le témoin cardiaque */
-    @keyframes pulse-beat {
+    @keyframes subtle-pulse {
       0%, 100% { transform: scale(1); }
-      25% { transform: scale(1.18); }
-      50% { transform: scale(1); }
+      50% { transform: scale(1.12); }
     }
-    .animate-beat {
-      animation: pulse-beat 0.85s infinite ease-in-out;
+    .pulse-active {
+      animation: subtle-pulse 0.9s infinite ease-in-out;
     }
-    /* Barre de défilement discrète */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
+    /* Transitions douces des onglets */
+    .tab-panel {
+      animation: fadeIn 0.2s ease-out;
     }
-    ::-webkit-scrollbar-track {
-      background: #f1f5f9;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #94a3b8;
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
     }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 antialiased selection:bg-sky-100 selection:text-sky-900">
 
-  <!-- BANDEAU DE NOTIFICATION (Remplace alert/confirm) -->
+  <!-- NOTIFICATIONS TOAST (Sans alert/confirm) -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
-  <!-- EN-TÊTE PRINCIPAL -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+  <!-- ======================================================================= -->
+  <!-- VUE 1 : ÉCRAN D'ACCUEIL / INSCRIPTION & CONNEXION                       -->
+  <!-- ======================================================================= -->
+  <div id="auth-screen" class="flex-1 flex flex-col justify-center items-center px-4 py-10">
+    <div class="w-full max-w-md space-y-6">
       
-      <!-- Identité Plateforme -->
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l2.5-7 4 14 2.5-7H21" />
-            </svg>
+      <!-- En-tête sobre de la marque -->
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-sky-600 text-white shadow-xs">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l2.5-7 4 14 2.5-7H21" />
+          </svg>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900">OxyPulse Studio</h1>
+        <p class="text-sm text-slate-500 max-w-xs mx-auto">
+          Suivi physiologique non invasif — Fréquence cardiaque, SpO2 et HRV par capteur optique PPG.
+        </p>
+      </div>
+
+      <!-- Carte Principale Auth -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        
+        <!-- Sélecteur Connexion / Inscription -->
+        <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50/70">
+          <button id="auth-tab-login" type="button"
+            class="py-3.5 text-sm font-semibold text-sky-700 border-b-2 border-sky-600 bg-white transition">
+            Connexion
+          </button>
+          <button id="auth-tab-register" type="button"
+            class="py-3.5 text-sm font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent transition">
+            Inscription
+          </button>
+        </div>
+
+        <div class="p-6">
+          <!-- FORMULAIRE CONNEXION -->
+          <div id="auth-panel-login" class="space-y-5">
+            <!-- Accès rapide aux comptes déjà enregistrés sur ce navigateur -->
+            <div id="quick-profiles-box" class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Profils enregistrés</span>
+                <span class="text-[11px] text-slate-400">Clic rapide</span>
+              </div>
+              <div id="quick-profiles-list" class="space-y-2"></div>
+            </div>
+
+            <div class="relative flex py-1 items-center">
+              <div class="grow border-t border-slate-200"></div>
+              <span class="shrink mx-3 text-xs text-slate-400">ou avec identifiant</span>
+              <div class="grow border-t border-slate-200"></div>
+            </div>
+
+            <form id="login-form" class="space-y-3.5">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Email ou identifiant</label>
+                <input type="text" id="login-identifier" required placeholder="alex@exemple.fr"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Mot de passe</label>
+                <input type="password" id="login-password" required placeholder="••••••••"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition" />
+              </div>
+              <button type="submit"
+                class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition shadow-xs">
+                Accéder à mon espace
+              </button>
+            </form>
           </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <h1 class="text-lg font-bold tracking-tight text-slate-900">OxyMonitor</h1>
-              <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-                ESP32-C6 · MAX30101
+
+          <!-- FORMULAIRE INSCRIPTION -->
+          <form id="register-form" class="hidden space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium text-slate-700 mb-1">Prénom & Nom *</label>
+                <input type="text" id="reg-name" required placeholder="Ex. Camille Laurent"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Âge *</label>
+                <input type="number" id="reg-age" required min="10" max="110" value="28"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Sexe (optionnel)</label>
+                <select id="reg-sex"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition">
+                  <option value="Non précisé">Non précisé</option>
+                  <option value="Femme">Femme</option>
+                  <option value="Homme">Homme</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Activité physique</label>
+                <select id="reg-activity"
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition">
+                  <option value="Sédentaire">Sédentaire</option>
+                  <option value="Modéré">Modéré</option>
+                  <option value="Sportif régulier" selected>Sportif régulier</option>
+                  <option value="Athlète">Athlète</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Objectif principal</label>
+              <select id="reg-goal"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition">
+                <option value="Suivi santé quotidien">Suivi santé quotidien</option>
+                <option value="Récupération sportive">Récupération sportive</option>
+                <option value="Gestion du stress / HRV">Gestion du stress / HRV</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Email ou identifiant local *</label>
+              <input type="text" id="reg-identifier" required placeholder="camille@exemple.fr"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Mot de passe *</label>
+              <input type="password" id="reg-password" required minlength="3" placeholder="Choisissez un mot de passe"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-600 transition" />
+            </div>
+
+            <button type="submit"
+              class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition shadow-xs">
+              Créer mon profil et commencer
+            </button>
+          </form>
+
+          <!-- ACCÈS RAPIDE INVITÉ / DÉMO -->
+          <div class="mt-5 pt-4 border-t border-slate-100 text-center">
+            <button id="btn-guest-access" type="button"
+              class="text-xs font-medium text-slate-500 hover:text-sky-700 transition inline-flex items-center gap-1.5 py-1 px-2 rounded-lg hover:bg-slate-50">
+              <span>Accès rapide Invité / Démo (sans création de compte)</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-center text-slate-400">
+        Données stockées localement sur votre appareil · Compatible ESP32-C6 & MAX30101
+      </p>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- VUE 2 : ESPACE UTILISATEUR CONNECTÉ (4 ONGLETS ÉPURÉS)                  -->
+  <!-- ======================================================================= -->
+  <div id="app-shell" class="hidden flex-1 flex flex-col">
+    
+    <!-- BARRE SUPÉRIEURE SOBRE -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="h-16 flex items-center justify-between gap-3">
+          
+          <!-- Marque + Statut BLE discret -->
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l2.5-7 4 14 2.5-7H21" />
+              </svg>
+            </div>
+            <div class="truncate">
+              <div class="flex items-center gap-2.5">
+                <span class="font-bold text-base tracking-tight text-slate-900">OxyPulse Studio</span>
+                <span id="header-ble-pill"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                  <span id="header-ble-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                  <span id="header-ble-text">Déconnecté</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Utilisateur connecté + Bouton Déconnexion -->
+          <div class="flex items-center gap-2.5 shrink-0">
+            <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <span id="header-user-avatar" class="w-6 h-6 rounded-lg bg-sky-100 text-sky-800 text-xs font-bold flex items-center justify-center">
+                AL
+              </span>
+              <span id="header-user-name" class="text-xs font-semibold text-slate-700">Alex Martin</span>
+            </div>
+            <button id="btn-logout" type="button"
+              class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition">
+              Changer de profil
+            </button>
+          </div>
+        </div>
+
+        <!-- BARRE DE NAVIGATION À 4 ONGLETS -->
+        <nav aria-label="Navigation principale" class="flex items-center gap-1 overflow-x-auto -mb-px">
+          <button type="button" data-tab="live"
+            class="nav-tab whitespace-nowrap px-4 py-3 text-sm font-semibold border-b-2 border-sky-600 text-sky-700 transition">
+            Mesure en direct
+          </button>
+          <button type="button" data-tab="analysis"
+            class="nav-tab whitespace-nowrap px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+            Analyse & Conseils
+          </button>
+          <button type="button" data-tab="history"
+            class="nav-tab whitespace-nowrap px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+            Historique & Tendances
+          </button>
+          <button type="button" data-tab="profile"
+            class="nav-tab whitespace-nowrap px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+            Mon Profil
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- CONTENU DES ONGLETS -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+      <!-- =================================================================== -->
+      <!-- ONGLET 1 : MESURE EN DIRECT                                         -->
+      <!-- =================================================================== -->
+      <section id="tab-live" class="tab-panel space-y-6">
+        
+        <!-- Barre d'actions capteur sobre -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-semibold text-slate-900">Acquisition capteur optique</h2>
+              <span id="live-finger-badge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                En attente du capteur
               </span>
             </div>
-            <p class="text-xs text-slate-500">Suivi optique PPG, SpO2 & Variabilité Cardiaque (HRV)</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Contrôles Utilisateur & Connexion Capteur -->
-      <div class="flex flex-wrap items-center gap-2.5">
-        
-        <!-- Sélecteur de Profil Patient / Utilisateur -->
-        <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
-          <span class="text-xs font-medium text-slate-500 pl-2.5 pr-1.5 hidden sm:inline">Profil :</span>
-          <select id="profile-select" aria-label="Sélectionner un profil utilisateur"
-            class="bg-white text-slate-800 text-sm font-semibold rounded-lg px-2.5 py-1.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer">
-          </select>
-          <button id="btn-edit-profile" title="Modifier ce profil"
-            class="ml-1 p-1.5 text-slate-600 hover:text-teal-700 hover:bg-white rounded-lg transition">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-            </svg>
-          </button>
-          <button id="btn-new-profile" title="Créer un nouveau profil utilisateur"
-            class="ml-0.5 px-2.5 py-1.5 text-xs font-semibold text-teal-700 hover:bg-white rounded-lg transition flex items-center gap-1">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-            </svg>
-            <span>Nouveau</span>
-          </button>
-        </div>
-
-        <!-- Bouton Connexion Web Bluetooth (ESP32-C6) -->
-        <button id="btn-ble-connect"
-          class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition flex items-center gap-2">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M7 7l10 10-5 5V2l5 5L7 17" />
-          </svg>
-          <span id="ble-btn-label">Connecter OxyMonitor-C6</span>
-        </button>
-
-        <!-- Bouton Mode Simulation -->
-        <button id="btn-sim-toggle"
-          class="px-3 py-2 rounded-xl text-sm font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition flex items-center gap-1.5">
-          <span id="sim-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-          <span id="sim-btn-label">Simuler capteur</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Barre d'état de télémétrie & pré-réglages simulation -->
-    <div class="bg-slate-100/80 border-t border-slate-200/80">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex items-center gap-1.5">
-            <span id="status-led" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-            <span id="connection-status" class="font-medium text-slate-700">Capteur déconnecté</span>
-          </div>
-          <span class="text-slate-300">|</span>
-          <div id="finger-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 font-medium">
-            <span>En attente du doigt</span>
-          </div>
-          <div id="hrv-state-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 font-medium">
-            <span>HRV : en attente</span>
-          </div>
-        </div>
-
-        <!-- Contrôles rapides du simulateur (visibles uniquement en mode simulation) -->
-        <div id="sim-controls" class="hidden flex items-center gap-2">
-          <span class="text-slate-500 font-medium">Scénario simulé :</span>
-          <select id="sim-preset" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700 focus:outline-none">
-            <option value="calm">Repos calme (Bonne récupération)</option>
-            <option value="post_sport">Post-entraînement (BPM élevé, HRV basse)</option>
-            <option value="fatigue">Fatigue / Manque de sommeil</option>
-            <option value="no_finger">Doigt retiré du clip</option>
-          </select>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <!-- CONTENU PRINCIPAL -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-
-    <!-- FICHE SYNTHÈSE DU PROFIL ACTIF -->
-    <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-      <div class="flex items-start sm:items-center gap-3.5">
-        <div id="profile-avatar" class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center font-bold text-lg shrink-0">
-          AM
-        </div>
-        <div>
-          <div class="flex flex-wrap items-center gap-2">
-            <h2 id="profile-display-name" class="text-base sm:text-lg font-bold text-slate-900">Alex Martin</h2>
-            <span id="profile-meta-badge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-              29 ans · Sportif régulier
-            </span>
-            <span id="profile-context-badge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-              Mesure habituelle : Au réveil au repos
-            </span>
-          </div>
-          <p id="profile-notes" class="text-xs text-slate-500 mt-1">
-            Objectif : suivi de récupération entre séances de course à pied et renforcement.
-          </p>
-        </div>
-      </div>
-
-      <!-- Ligne de base personnelle (Baseline calculée sur l'historique de cet utilisateur) -->
-      <div class="grid grid-cols-3 gap-2 sm:gap-3 bg-slate-50 rounded-xl p-3 border border-slate-200/80 shrink-0">
-        <div class="text-center px-2">
-          <div class="text-[11px] font-medium text-slate-500">Réf. BPM</div>
-          <div id="baseline-bpm" class="text-sm font-bold text-slate-800 mt-0.5">-- bpm</div>
-        </div>
-        <div class="text-center px-2 border-x border-slate-200">
-          <div class="text-[11px] font-medium text-slate-500">Réf. SpO2</div>
-          <div id="baseline-spo2" class="text-sm font-bold text-slate-800 mt-0.5">-- %</div>
-        </div>
-        <div class="text-center px-2">
-          <div class="text-[11px] font-medium text-slate-500">Réf. HRV</div>
-          <div id="baseline-hrv" class="text-sm font-bold text-teal-700 mt-0.5">-- ms</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- GRILLE TEMPS RÉEL : OSCILLOSCOPE PPG + CARTES MÉTRIQUES -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      
-      <!-- Colonne Gauche (7 cols) : Courbe PPG en direct & Enregistreur de session -->
-      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-              <span>Onde de Pouls Optique (Signal PPG AC_IR)</span>
-            </h3>
-            <p class="text-xs text-slate-500">Variation volumétrique capillaire au doigt en temps réel (filtrée passe-bas)</p>
-          </div>
-          <div class="flex items-center gap-2 text-xs text-slate-500">
-            <span class="inline-flex items-center gap-1">
-              <span class="w-2.5 h-0.5 bg-teal-500 inline-block"></span> Onde PPG
-            </span>
-            <span class="inline-flex items-center gap-1">
-              <span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span> Pic systolique
-            </span>
-          </div>
-        </div>
-
-        <!-- Canvas Oscilloscope PPG -->
-        <div class="relative w-full h-56 sm:h-64 rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
-          <canvas id="ppg-canvas" class="w-full h-full block"></canvas>
-          <div id="canvas-overlay-msg" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 text-center p-4">
-            <p class="text-sm font-semibold text-slate-200">Aucun flux PPG actif</p>
-            <p class="text-xs text-slate-400 mt-1 max-w-md">
-              Cliquez sur <strong class="text-teal-400">Connecter OxyMonitor-C6</strong> (Bluetooth) ou sur <strong class="text-slate-200">Simuler capteur</strong> pour visualiser la courbe et analyser vos données.
+            <p class="text-xs text-slate-500">
+              Connectez votre module <span class="font-medium text-slate-700">OxyMonitor-C6</span> en Bluetooth ou lancez une simulation.
             </p>
           </div>
-        </div>
 
-        <!-- Enregistreur de Session Guidée (60s ou manuel) -->
-        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="space-y-1">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Enregistrer une session</span>
-              <span id="rec-timer-badge" class="hidden text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-rose-100 text-rose-700">
-                00:00 / 01:00
-              </span>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <select id="session-context-input" class="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700">
-                <option value="Au réveil (repos)">Au réveil (repos)</option>
-                <option value="Repos journée">Repos journée</option>
-                <option value="Post-entraînement">Post-entraînement</option>
-                <option value="Fatigue / Stress">Fatigue / Stress</option>
-              </select>
-              <select id="session-feeling-input" class="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700" title="Ressenti subjectif">
-                <option value="5">Ressenti : 5/5 (Très en forme)</option>
-                <option value="4" selected>Ressenti : 4/5 (Bien)</option>
-                <option value="3">Ressenti : 3/5 (Moyen)</option>
-                <option value="2">Ressenti : 2/5 (Fatigué)</option>
-                <option value="1">Ressenti : 1/5 (Épuisé / Stressé)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 shrink-0">
-            <button id="btn-record-guided"
-              class="px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-sm">
-              Mesure guidée (60s)
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button id="btn-ble-connect" type="button"
+              class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-sky-600 hover:bg-sky-700 text-white transition flex items-center gap-2 shadow-xs">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 7l10 10-5 5V2l5 5L7 17" />
+              </svg>
+              <span id="btn-ble-label">Connecter capteur BLE</span>
             </button>
-            <button id="btn-save-instant"
-              class="px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 transition">
-              Sauvegarder maintenant
+
+            <button id="btn-sim-toggle" type="button"
+              class="px-3.5 py-2.5 rounded-xl text-sm font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition">
+              <span id="btn-sim-label">Mode Simulation</span>
             </button>
           </div>
         </div>
-      </div>
 
-      <!-- Colonne Droite (5 cols) : 3 Cartes Valeurs Instantanées -->
-      <div class="lg:col-span-5 flex flex-col justify-between gap-4">
-        
-        <!-- Carte 1 : Fréquence Cardiaque (BPM) -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Fréquence Cardiaque</span>
-              <span id="bpm-delta-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                --
-              </span>
-            </div>
-            <div class="flex items-baseline gap-2 mt-1.5">
-              <span id="live-bpm" class="text-3xl sm:text-4xl font-extrabold text-slate-900">--</span>
-              <span class="text-sm font-semibold text-slate-500">BPM</span>
-            </div>
-            <p id="bpm-subtext" class="text-xs text-slate-500 mt-1">Battements par minute (repos adulte : 50–90 bpm)</p>
+        <!-- Sélecteur de scénario (uniquement visible en mode simulation) -->
+        <div id="sim-banner" class="hidden bg-sky-50/70 border border-sky-200/80 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-xs text-sky-900">
+            <span class="font-semibold">Simulation active :</span> choisissez un profil physiologique pour observer les courbes et l'analyse.
           </div>
-          <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 border border-rose-100 flex items-center justify-center shrink-0">
-            <svg id="heart-icon" class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-            </svg>
-          </div>
-        </div>
-
-        <!-- Carte 2 : Saturation en Oxygène (SpO2) -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Saturation Oxygène (SpO2)</span>
-              <span id="spo2-status-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                --
-              </span>
-            </div>
-            <div class="flex items-baseline gap-1.5 mt-1.5">
-              <span id="live-spo2" class="text-3xl sm:text-4xl font-extrabold text-slate-900">--</span>
-              <span class="text-lg font-bold text-slate-500">%</span>
-            </div>
-            <p id="spo2-subtext" class="text-xs text-slate-500 mt-1">Ratio optique Rouge / Infrarouge (normale : 95–100 %)</p>
-          </div>
-          <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3.25c-3.8 4.8-6.5 8.1-6.5 11.25a6.5 6.5 0 0013 0c0-3.15-2.7-6.45-6.5-11.25z" />
-            </svg>
-          </div>
-        </div>
-
-        <!-- Carte 3 : Variabilité Cardiaque HRV (RMSSD) -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Variabilité HRV (RMSSD)</span>
-              <span id="hrv-delta-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                --
-              </span>
-            </div>
-            <div class="flex items-baseline gap-2 mt-1.5">
-              <span id="live-hrv" class="text-3xl sm:text-4xl font-extrabold text-teal-700">--</span>
-              <span class="text-sm font-semibold text-slate-500">ms</span>
-            </div>
-            <p id="hrv-subtext" class="text-xs text-slate-500 mt-1">Équilibre récupération / stress (comparé à votre référence)</p>
-          </div>
-          <div class="w-12 h-12 rounded-2xl bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-            </svg>
-          </div>
-        </div>
-
-      </div>
-    </section>
-
-    <!-- ANALYSE PÉDAGOGIQUE EN FRANÇAIS & CONSEILS PERSONNALISÉS -->
-    <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
-            <h3 class="text-base sm:text-lg font-bold text-slate-900">Interprétation & Conseils Personnalisés</h3>
-          </div>
-          <p id="analysis-source-label" class="text-xs text-slate-500 mt-0.5">
-            Analyse basée sur la dernière séance enregistrée de ce profil
-          </p>
-        </div>
-        <span id="analysis-overall-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-auto">
-          État global : Équilibré
-        </span>
-      </div>
-
-      <!-- Grille 2 colonnes : Explication claire des chiffres + Recommandations concrètes -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        
-        <!-- Ce que vos données signifient -->
-        <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/80 space-y-3">
-          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>Ce que vos mesures signifient</span>
-          </h4>
-          <div id="interpretation-blocks" class="space-y-2.5 text-sm text-slate-700 leading-relaxed">
-            <!-- Rempli dynamiquement en JS -->
-          </div>
-        </div>
-
-        <!-- Conseils personnalisés selon le profil & l'écart à la ligne de base -->
-        <div class="bg-teal-50/50 rounded-xl p-4 border border-teal-200/80 space-y-3">
-          <h4 class="text-xs font-bold uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
-            <svg class="w-4 h-4 text-teal-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>Conseils adaptés à votre profil</span>
-          </h4>
-          <ul id="advice-list" class="space-y-2 text-sm text-slate-800">
-            <!-- Rempli dynamiquement en JS -->
-          </ul>
-        </div>
-      </div>
-
-      <!-- Mention pédagogique / non-médicale -->
-      <p class="text-[11px] text-slate-500 bg-slate-100 rounded-lg px-3 py-2 border border-slate-200">
-        <strong>Note pédagogique :</strong> OxyMonitor est un outil expérimental de suivi bien-être et sportif basé sur un capteur optique PPG (MAX30101). Les valeurs de HRV et SpO2 doivent être interprétées au calme, sans mouvement, par comparaison à votre propre moyenne habituelle. Elles ne remplacent pas un avis ou un diagnostic médical.
-      </p>
-    </section>
-
-    <!-- HISTORIQUE PERSONNEL & SUIVI DES PROGRÈS -->
-    <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h3 class="text-base sm:text-lg font-bold text-slate-900">Historique Personnel & Évolution</h3>
-          <p class="text-xs text-slate-500">Suivi individuel des séances enregistrées pour <strong id="history-user-name" class="text-slate-700">Alex Martin</strong></p>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <select id="history-filter-context" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700">
-            <option value="ALL">Tous les contextes</option>
-            <option value="Au réveil (repos)">Au réveil (repos)</option>
-            <option value="Repos journée">Repos journée</option>
-            <option value="Post-entraînement">Post-entraînement</option>
-            <option value="Fatigue / Stress">Fatigue / Stress</option>
+          <select id="sim-scenario"
+            class="bg-white border border-sky-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700 focus:outline-none">
+            <option value="rest">Repos calme (62 bpm · 99 % · HRV 64 ms)</option>
+            <option value="sport">Après effort (94 bpm · 97 % · HRV 26 ms)</option>
+            <option value="fatigue">Fatigue / Stress (78 bpm · 96 % · HRV 31 ms)</option>
+            <option value="nofinger">Doigt retiré du capteur</option>
           </select>
-          <button id="btn-export-csv"
-            class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition">
-            Exporter CSV
-          </button>
         </div>
-      </div>
 
-      <!-- Graphique d'évolution (HRV + BPM sur les séances de l'utilisateur) -->
-      <div class="bg-slate-50 rounded-xl p-4 border border-slate-200">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Tendance HRV (RMSSD en ms) & Fréquence Cardiaque (BPM)</span>
-          <div class="flex items-center gap-4 text-xs">
-            <span class="inline-flex items-center gap-1.5 font-medium text-teal-700">
-              <span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span> HRV (ms)
-            </span>
-            <span class="inline-flex items-center gap-1.5 font-medium text-rose-600">
-              <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> BPM
-            </span>
-            <span class="inline-flex items-center gap-1.5 font-medium text-slate-500">
-              <span class="w-4 h-0.5 border-t-2 border-dashed border-teal-500"></span> Réf. HRV personnelle
-            </span>
+        <!-- 3 CARTES MÉTRIQUES SOBRES -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+          
+          <!-- Carte BPM -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Fréquence cardiaque</span>
+              <span id="card-bpm-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">--</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span id="val-bpm" class="text-4xl font-bold tracking-tight text-slate-900">--</span>
+              <span class="text-sm font-medium text-slate-400">BPM</span>
+              <svg id="icon-heart" class="w-4 h-4 text-rose-500 ml-auto opacity-40" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+              </svg>
+            </div>
+            <p class="text-xs text-slate-400">Norme au repos : 50 à 90 bpm</p>
+          </div>
+
+          <!-- Carte SpO2 -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Saturation oxygène</span>
+              <span id="card-spo2-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">--</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="val-spo2" class="text-4xl font-bold tracking-tight text-slate-900">--</span>
+              <span class="text-lg font-semibold text-slate-400">%</span>
+            </div>
+            <p class="text-xs text-slate-400">SpO2 optique · Norme : 95 à 100 %</p>
+          </div>
+
+          <!-- Carte HRV (RMSSD) -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Variabilité HRV (RMSSD)</span>
+              <span id="card-hrv-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">--</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span id="val-hrv" class="text-4xl font-bold tracking-tight text-sky-700">--</span>
+              <span class="text-sm font-medium text-slate-400">ms</span>
+            </div>
+            <p id="card-hrv-sub" class="text-xs text-slate-400">Indicateur de récupération nerveuse</p>
+          </div>
+
+        </div>
+
+        <!-- ONDE PPG EN TEMPS RÉEL + SAUVEGARDE -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900">Onde de pouls PPG en temps réel</h3>
+              <p class="text-xs text-slate-500">Signal infrarouge filtré (AC_IR) capté à l'extrémité du doigt</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs text-slate-500">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-3 h-0.5 bg-sky-600 rounded-full"></span> Onde PPG
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Pic systolique
+              </span>
+            </div>
+          </div>
+
+          <!-- Canvas lumineux et épuré -->
+          <div class="relative w-full h-56 sm:h-64 rounded-xl bg-slate-50 border border-slate-200/80 overflow-hidden">
+            <canvas id="ppg-canvas" class="w-full h-full block"></canvas>
+            <div id="ppg-empty-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-50/90 text-center p-4">
+              <p class="text-sm font-medium text-slate-600">Aucune courbe active</p>
+              <p class="text-xs text-slate-400 mt-1 max-w-sm">
+                Cliquez sur <span class="font-semibold text-sky-700">Connecter capteur BLE</span> ou activez le <span class="font-semibold text-slate-600">Mode Simulation</span> pour visualiser l'onde de pouls.
+              </p>
+            </div>
+          </div>
+
+          <!-- Barre d'enregistrement sobre -->
+          <div class="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-100">
+            <div class="flex flex-wrap items-center gap-2">
+              <label for="measure-context" class="text-xs font-medium text-slate-600">Contexte :</label>
+              <select id="measure-context"
+                class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-sky-600">
+                <option value="Matin au réveil">Matin au réveil</option>
+                <option value="Repos">Repos</option>
+                <option value="Après effort">Après effort</option>
+                <option value="Stress / Fatigue">Stress / Fatigue</option>
+              </select>
+              <input type="text" id="measure-note" placeholder="Note optionnelle (ex. après séance)..."
+                class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 w-full sm:w-56 focus:bg-white focus:outline-none focus:border-sky-600" />
+            </div>
+
+            <button id="btn-save-measure" type="button"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shrink-0 shadow-xs">
+              Enregistrer cette mesure
+            </button>
           </div>
         </div>
-        <div class="w-full h-52">
-          <canvas id="history-chart-canvas" class="w-full h-full block"></canvas>
-        </div>
-      </div>
 
-      <!-- Tableau des séances enregistrées -->
-      <div class="overflow-x-auto border border-slate-200 rounded-xl">
-        <table class="w-full text-left border-collapse text-sm">
-          <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
-              <th class="py-3 px-4">Date & Heure</th>
-              <th class="py-3 px-4">Contexte</th>
-              <th class="py-3 px-4">BPM</th>
-              <th class="py-3 px-4">SpO2</th>
-              <th class="py-3 px-4">HRV (RMSSD)</th>
-              <th class="py-3 px-4">Ressenti</th>
-              <th class="py-3 px-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody id="history-table-body" class="divide-y divide-slate-100">
-            <!-- Lignes injectées dynamiquement -->
-          </tbody>
-        </table>
-      </div>
-    </section>
+      </section>
 
-  </main>
-
-  <!-- MODALE CRÉATION / ÉDITION DE PROFIL UTILISATEUR -->
-  <div id="profile-modal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full p-6 space-y-5">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 id="modal-title" class="text-lg font-bold text-slate-900">Nouveau Profil Utilisateur</h3>
-        <button id="btn-close-modal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <form id="profile-form" class="space-y-4">
-        <input type="hidden" id="form-profile-id" />
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Prénom & Nom *</label>
-            <input type="text" id="form-name" required placeholder="Ex. Samira K."
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+      <!-- =================================================================== -->
+      <!-- ONGLET 2 : ANALYSE & CONSEILS                                       -->
+      <!-- =================================================================== -->
+      <section id="tab-analysis" class="tab-panel hidden space-y-6">
+        
+        <!-- En-tête de synthèse -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Interprétation physiologique personnalisée</h2>
+            <p id="analysis-context-subtitle" class="text-xs text-slate-500">
+              Basée sur votre dernière mesure et votre profil personnel
+            </p>
           </div>
+          <span id="analysis-status-badge"
+            class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-auto">
+            Équilibre normal
+          </span>
+        </div>
+
+        <!-- 3 Cartes d'analyse détaillée (BPM, SpO2, HRV) -->
+        <div id="analysis-cards-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+          <!-- Injecté dynamiquement -->
+        </div>
+
+        <!-- Recommandations concrètes adaptées au profil -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+          <h3 class="text-sm font-bold text-slate-900">Recommandations adaptées à votre profil</h3>
+          <ul id="analysis-recommendations" class="space-y-2.5 text-sm text-slate-700">
+            <!-- Injecté dynamiquement -->
+          </ul>
+          <div class="pt-3 border-t border-slate-100 text-[11px] text-slate-400 leading-relaxed">
+            Information pédagogique : ces interprétations croisent vos mesures optiques (MAX30101) avec votre âge, votre niveau d'activité et votre objectif. Elles constituent un indicateur de bien-être et ne remplacent pas un avis médical.
+          </div>
+        </div>
+
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- ONGLET 3 : HISTORIQUE & TENDANCES                                   -->
+      <!-- =================================================================== -->
+      <section id="tab-history" class="tab-panel hidden space-y-6">
+        
+        <!-- En-tête + Filtre + Exports -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Âge *</label>
-            <input type="number" id="form-age" required min="10" max="110" value="30"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Historique & Tendances</h2>
+            <p class="text-xs text-slate-500">Suivi individuel des mesures enregistrées par <span id="history-owner-label" class="font-medium text-slate-700">--</span></p>
           </div>
-        </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Niveau d'activité physique</label>
-            <select id="form-activity"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
-              <option value="Sédentaire">Sédentaire</option>
-              <option value="Actif / Loisir">Actif / Loisir</option>
-              <option value="Sportif régulier" selected>Sportif régulier</option>
-              <option value="Athlète d'endurance">Athlète d'endurance</option>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="history-filter"
+              class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:outline-none">
+              <option value="ALL">Tous les contextes</option>
+              <option value="Matin au réveil">Matin au réveil</option>
+              <option value="Repos">Repos</option>
+              <option value="Après effort">Après effort</option>
+              <option value="Stress / Fatigue">Stress / Fatigue</option>
             </select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Moment habituel de mesure</label>
-            <select id="form-context"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
-              <option value="Au réveil au repos">Au réveil au repos</option>
-              <option value="Post-entraînement">Post-entraînement</option>
-              <option value="Journée / Travail">Journée / Travail</option>
-            </select>
+            <button id="btn-export-csv" type="button"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition">
+              Exporter CSV
+            </button>
+            <button id="btn-export-json" type="button"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition">
+              Exporter JSON
+            </button>
           </div>
         </div>
 
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Objectif / Notes personnelles</label>
-          <textarea id="form-notes" rows="2" placeholder="Ex. Suivi de récupération cardiaque, qualité du sommeil..."
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></textarea>
+        <!-- Graphique d'évolution sobre (BPM, SpO2, HRV) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Évolution sur vos dernières séances</span>
+            <div class="flex items-center gap-4 text-xs text-slate-600">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-600"></span> HRV (ms)</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> BPM</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> SpO2 (%)</span>
+            </div>
+          </div>
+          <div class="w-full h-56">
+            <canvas id="trends-canvas" class="w-full h-full block"></canvas>
+          </div>
         </div>
 
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-          <button type="button" id="btn-cancel-modal"
-            class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">
-            Annuler
-          </button>
-          <button type="submit"
-            class="px-4 py-2 rounded-xl text-sm font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition">
-            Enregistrer le profil
-          </button>
+        <!-- Tableau sobre des enregistrements -->
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th class="py-3 px-4">Date</th>
+                  <th class="py-3 px-4">Contexte</th>
+                  <th class="py-3 px-4">BPM</th>
+                  <th class="py-3 px-4">SpO2</th>
+                  <th class="py-3 px-4">HRV</th>
+                  <th class="py-3 px-4">Note</th>
+                  <th class="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody" class="divide-y divide-slate-100">
+                <!-- Lignes injectées en JS -->
+              </tbody>
+            </table>
+          </div>
         </div>
-      </form>
-    </div>
+
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- ONGLET 4 : MON PROFIL                                               -->
+      <!-- =================================================================== -->
+      <section id="tab-profile" class="tab-panel hidden space-y-6">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          
+          <!-- Formulaire informations personnelles (7 cols) -->
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">Informations personnelles</h2>
+              <p class="text-xs text-slate-500">Ces paramètres personnalisent l'analyse de vos mesures physiologiques.</p>
+            </div>
+
+            <form id="profile-edit-form" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Prénom & Nom</label>
+                  <input type="text" id="prof-name" required
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm focus:bg-white focus:outline-none focus:border-sky-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Âge</label>
+                  <input type="number" id="prof-age" required min="10" max="110"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:border-sky-600" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Sexe</label>
+                  <select id="prof-sex"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:border-sky-600">
+                    <option value="Non précisé">Non précisé</option>
+                    <option value="Femme">Femme</option>
+                    <option value="Homme">Homme</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Niveau d'activité physique</label>
+                  <select id="prof-activity"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:border-sky-600">
+                    <option value="Sédentaire">Sédentaire</option>
+                    <option value="Modéré">Modéré</option>
+                    <option value="Sportif régulier">Sportif régulier</option>
+                    <option value="Athlète">Athlète</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Objectif principal</label>
+                  <select id="prof-goal"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:bg-white focus:outline-none focus:border-sky-600">
+                    <option value="Suivi santé quotidien">Suivi santé quotidien</option>
+                    <option value="Récupération sportive">Récupération sportive</option>
+                    <option value="Gestion du stress / HRV">Gestion du stress / HRV</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">BPM de repos de référence (optionnel)</label>
+                  <input type="number" id="prof-ref-bpm" min="35" max="130" placeholder="Auto (calculé)"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm focus:bg-white focus:outline-none focus:border-sky-600" />
+                </div>
+              </div>
+
+              <div class="pt-2 flex items-center justify-between gap-3">
+                <button type="submit"
+                  class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-sky-600 hover:bg-sky-700 text-white transition shadow-xs">
+                  Enregistrer les modifications
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Statistiques moyennes + Gestion des comptes (5 cols) -->
+          <div class="lg:col-span-5 space-y-6">
+            
+            <!-- Moyennes personnelles -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+              <h3 class="text-sm font-bold text-slate-900">Vos moyennes personnelles</h3>
+              <div class="grid grid-cols-3 gap-3 text-center">
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <div class="text-[11px] font-medium text-slate-500">BPM moyen</div>
+                  <div id="stat-avg-bpm" class="text-lg font-bold text-slate-900 mt-0.5">--</div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <div class="text-[11px] font-medium text-slate-500">SpO2 moy.</div>
+                  <div id="stat-avg-spo2" class="text-lg font-bold text-emerald-700 mt-0.5">--</div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <div class="text-[11px] font-medium text-slate-500">HRV moy.</div>
+                  <div id="stat-avg-hrv" class="text-lg font-bold text-sky-700 mt-0.5">--</div>
+                </div>
+              </div>
+              <p id="stat-count-label" class="text-xs text-slate-400">0 mesure enregistrée</p>
+            </div>
+
+            <!-- Gestion du compte -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <h3 class="text-sm font-bold text-slate-900">Compte & Multi-utilisateurs</h3>
+              <p class="text-xs text-slate-500 leading-relaxed">
+                Vous pouvez changer d'utilisateur ou créer un nouveau profil à tout moment depuis l'écran d'accueil.
+              </p>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button id="btn-profile-switch" type="button"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+                  Créer / Changer de compte
+                </button>
+                <button id="btn-delete-account" type="button"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition">
+                  Supprimer ce profil
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </section>
+
+    </main>
   </div>
 
   <script>
     // =========================================================================
-    // 1. CONSTANTES BLE (Identiques au firmware XIAO ESP32-C6 NimBLE)
+    // 1. CONFIGURATION BLE (Compatible NimBLE v2.x XIAO ESP32-C6 & Bluefy iOS)
     // =========================================================================
-    const BLE_CONFIG = {
-      DEVICE_NAME: 'OxyMonitor-C6',
-      SERVICE_UUID: '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
-      METRICS_CHAR_UUID: 'beb5483e-36e1-4688-b7f5-ea07361b26a8',
-      PPG_WAVE_CHAR_UUID: '1c95d5e3-d8f7-413a-bf3d-7a2e5d7be87e'
+    const BLE_UUIDS = {
+      SERVICE: '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
+      METRICS: 'beb5483e-36e1-4688-b7f5-ea07361b26a8',
+      WAVE: '1c95d5e3-d8f7-413a-bf3d-7a2e5d7be87e'
     };
 
-    const STORAGE_KEY = 'oxymonitor_platform_v1';
+    const STORAGE_KEY = 'oxypulse_studio_accounts_v2';
 
     // =========================================================================
-    // 2. DONNÉES INITIALES & GESTION MULTI-UTILISATEURS (localStorage)
+    // 2. GESTION DES COMPTES UTILISATEURS & PERSISTANCE LOCALSTORAGE
     // =========================================================================
-    function createInitialStore() {
+    function buildDefaultStore() {
       const now = Date.now();
-      const day = 24 * 3600 * 1000;
+      const day = 86400000;
       return {
-        activeProfileId: 'user_alex',
-        profiles: [
+        currentUserId: null, // null = affiche l'écran d'accueil Inscription / Connexion
+        users: [
           {
-            id: 'user_alex',
+            id: 'demo_alex',
             name: 'Alex Martin',
+            identifier: 'alex@oxypulse.fr',
+            password: 'demo',
             age: 28,
+            sex: 'Homme',
             activity: 'Sportif régulier',
-            defaultContext: 'Au réveil au repos',
-            notes: 'Suivi de récupération entre séances de course à pied et fractionné.',
-            sessions: [
-              { id: 's1', timestamp: now - 6 * day, context: 'Au réveil (repos)', bpm: 58, spo2: 99, hrv: 64, feeling: 5, durationSec: 60 },
-              { id: 's2', timestamp: now - 5 * day, context: 'Au réveil (repos)', bpm: 60, spo2: 98, hrv: 61, feeling: 4, durationSec: 60 },
-              { id: 's3', timestamp: now - 4 * day, context: 'Post-entraînement', bpm: 84, spo2: 97, hrv: 34, feeling: 3, durationSec: 60 },
-              { id: 's4', timestamp: now - 3 * day, context: 'Au réveil (repos)', bpm: 66, spo2: 98, hrv: 45, feeling: 2, durationSec: 60 },
-              { id: 's5', timestamp: now - 2 * day, context: 'Au réveil (repos)', bpm: 59, spo2: 99, hrv: 63, feeling: 4, durationSec: 60 },
-              { id: 's6', timestamp: now - 1 * day, context: 'Au réveil (repos)', bpm: 57, spo2: 99, hrv: 68, feeling: 5, durationSec: 60 }
-            ]
-          },
-          {
-            id: 'user_claire',
-            name: 'Claire Dubois',
-            age: 42,
-            activity: 'Actif / Loisir',
-            defaultContext: 'Journée / Travail',
-            notes: 'Suivi du stress quotidien, qualité du sommeil et cohérence cardiaque.',
-            sessions: [
-              { id: 'c1', timestamp: now - 5 * day, context: 'Au réveil (repos)', bpm: 69, spo2: 98, hrv: 44, feeling: 4, durationSec: 60 },
-              { id: 'c2', timestamp: now - 3 * day, context: 'Fatigue / Stress', bpm: 79, spo2: 97, hrv: 29, feeling: 2, durationSec: 60 },
-              { id: 'c3', timestamp: now - 2 * day, context: 'Repos journée', bpm: 71, spo2: 98, hrv: 42, feeling: 4, durationSec: 60 },
-              { id: 'c4', timestamp: now - 1 * day, context: 'Au réveil (repos)', bpm: 67, spo2: 99, hrv: 48, feeling: 4, durationSec: 60 }
+            goal: 'Récupération sportive',
+            refBpm: 58,
+            isGuest: false,
+            records: [
+              { id: 'r1', timestamp: now - 5 * day, context: 'Matin au réveil', bpm: 58, spo2: 99, hrv: 64, note: 'Bonne nuit' },
+              { id: 'r2', timestamp: now - 4 * day, context: 'Après effort', bpm: 88, spo2: 97, hrv: 31, note: 'Fractionné 10 km' },
+              { id: 'r3', timestamp: now - 3 * day, context: 'Matin au réveil', bpm: 64, spo2: 98, hrv: 46, note: 'Légère fatigue' },
+              { id: 'r4', timestamp: now - 2 * day, context: 'Matin au réveil', bpm: 59, spo2: 99, hrv: 62, note: 'Récupération OK' },
+              { id: 'r5', timestamp: now - 1 * day, context: 'Matin au réveil', bpm: 57, spo2: 99, hrv: 67, note: 'En forme' }
             ]
           }
         ]
       };
     }
 
-    let appState = loadState();
+    let store = loadStore();
 
-    function loadState() {
+    function loadStore() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+          if (parsed && Array.isArray(parsed.users)) {
             return parsed;
           }
         }
       } catch (e) {
-        console.warn('Erreur lecture localStorage, réinitialisation:', e);
+        console.warn('Lecture localStorage impossible:', e);
       }
-      const initial = createInitialStore();
-      saveState(initial);
-      return initial;
+      const def = buildDefaultStore();
+      saveStore(def);
+      return def;
     }
 
-    function saveState(state = appState) {
+    function saveStore(data = store) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
       } catch (e) {
-        showToast('Impossible de sauvegarder dans le navigateur.', 'error');
+        showToast('Erreur de sauvegarde locale dans le navigateur.', 'error');
       }
     }
 
-    function getActiveProfile() {
-      return appState.profiles.find(p => p.id === appState.activeProfileId) || appState.profiles[0];
+    function getCurrentUser() {
+      if (!store.currentUserId) return null;
+      return store.users.find(u => u.id === store.currentUserId) || null;
     }
 
-    // Calcule la ligne de base personnelle (moyenne sur les séances au repos de cet utilisateur)
-    function computeUserBaseline(profile) {
-      if (!profile || !profile.sessions || profile.sessions.length === 0) {
-        return { bpm: null, spo2: null, hrv: null, count: 0 };
+    function computeUserStats(user) {
+      if (!user || !user.records || user.records.length === 0) {
+        return { avgBpm: user?.refBpm || null, avgSpo2: null, avgHrv: null, count: 0 };
       }
-      // Privilégie les séances au repos pour la référence physiologique
-      const restingSessions = profile.sessions.filter(s => s.context !== 'Post-entraînement');
-      const pool = restingSessions.length >= 2 ? restingSessions : profile.sessions;
-      const recent = pool.slice(-10);
-
-      const sumBpm = recent.reduce((acc, s) => acc + s.bpm, 0);
-      const sumSpo2 = recent.reduce((acc, s) => acc + s.spo2, 0);
-      const sumHrv = recent.reduce((acc, s) => acc + s.hrv, 0);
+      const resting = user.records.filter(r => r.context !== 'Après effort');
+      const pool = resting.length >= 2 ? resting : user.records;
+      const sumBpm = pool.reduce((a, b) => a + b.bpm, 0);
+      const sumSpo2 = pool.reduce((a, b) => a + b.spo2, 0);
+      const validHrv = pool.filter(r => r.hrv > 0);
+      const avgHrv = validHrv.length > 0
+        ? Math.round(validHrv.reduce((a, b) => a + b.hrv, 0) / validHrv.length)
+        : null;
 
       return {
-        bpm: Math.round(sumBpm / recent.length),
-        spo2: Math.round(sumSpo2 / recent.length),
-        hrv: Math.round(sumHrv / recent.length),
-        count: recent.length
+        avgBpm: user.refBpm ? Number(user.refBpm) : Math.round(sumBpm / pool.length),
+        avgSpo2: Math.round(sumSpo2 / pool.length),
+        avgHrv,
+        count: user.records.length
       };
     }
 
     // =========================================================================
-    // 3. ÉTAT TEMPS RÉEL (BLE, SIMULATION, ENREGISTREMENT)
+    // 3. NOTIFICATIONS TOAST SOBRES
     // =========================================================================
-    const liveData = {
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        info: 'bg-slate-900 text-white border-slate-800',
+        success: 'bg-emerald-700 text-white border-emerald-600',
+        warning: 'bg-amber-600 text-white border-amber-500',
+        error: 'bg-rose-700 text-white border-rose-600'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-md text-xs font-medium transition-opacity duration-200 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 220);
+      }, 3800);
+    }
+
+    // =========================================================================
+    // 4. ÉTAT TEMPS RÉEL (WEB BLUETOOTH + SIMULATEUR PPG)
+    // =========================================================================
+    const telemetry = {
       mode: 'disconnected', // 'disconnected' | 'ble' | 'sim'
       finger: false,
       bpm: 0,
       spo2: 0,
       hrv: 0,
-      hrvReady: false,
-      wavePoints: new Array(320).fill(0),
-      peakFlags: new Array(320).fill(false)
+      ready: false,
+      wave: new Array(280).fill(0),
+      peaks: new Array(280).fill(false)
     };
 
     let bleDevice = null;
-    let simTimer = null;
+    let simInterval = null;
     let simPhase = 0;
 
-    // Enregistrement guidé 60s
-    let guidedRec = {
-      active: false,
-      startTime: 0,
-      durationSec: 60,
-      samples: [],
-      timerId: null
-    };
-
-    let inspectedSessionId = null; // Si l'utilisateur clique sur une séance passée pour voir son analyse
-
-    // =========================================================================
-    // 4. NOTIFICATIONS TOAST (Remplace alert/confirm)
-    // =========================================================================
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      const colors = {
-        info: 'bg-slate-900 text-white border-slate-700',
-        success: 'bg-teal-700 text-white border-teal-600',
-        warning: 'bg-amber-600 text-white border-amber-500',
-        error: 'bg-rose-700 text-white border-rose-600'
-      };
-      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs font-medium flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
-      toast.innerHTML = `<span>${message}</span>`;
-      container.appendChild(toast);
-      setTimeout(() => {
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 250);
-      }, 3800);
-    }
-
-    // =========================================================================
-    // 5. CONNEXION WEB BLUETOOTH (ESP32-C6)
-    // =========================================================================
-    async function toggleBLEConnection() {
-      if (liveData.mode === 'ble' && bleDevice && bleDevice.gatt.connected) {
+    async function handleBLEButtonClick() {
+      if (telemetry.mode === 'ble' && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
         bleDevice.gatt.disconnect();
         return;
       }
 
       if (!navigator.bluetooth) {
-        showToast("Web Bluetooth n'est pas supporté sur ce navigateur. Utilisez Chrome ou Edge, ou activez le mode Simulation.", 'warning');
+        showToast("Web Bluetooth n'est pas disponible sur ce navigateur (utilisez Chrome, Edge ou Bluefy sur iOS).", 'warning');
         return;
       }
 
-      // Arrête la simulation si active
-      if (liveData.mode === 'sim') {
+      if (telemetry.mode === 'sim') {
         stopSimulation();
       }
 
       try {
-        updateConnectionUI('connecting');
-       bleDevice = await navigator.bluetooth.requestDevice({
-       acceptAllDevices: true,
-      optionalServices: [BLE_CONFIG.SERVICE_UUID]
-        });
+        updateBLEStatusUI('connecting');
+        // Utilisation de acceptAllDevices: true pour compatibilité maximale (PC, Android et Bluefy iOS)
+        bleDevice = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [BLE_UUIDS.SERVICE]
         });
 
-        bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
+        bleDevice.addEventListener('gattserverdisconnected', () => {
+          telemetry.mode = 'disconnected';
+          telemetry.finger = false;
+          telemetry.bpm = 0;
+          telemetry.spo2 = 0;
+          telemetry.hrv = 0;
+          telemetry.ready = false;
+          updateBLEStatusUI('disconnected');
+          refreshLiveCards();
+          showToast('Capteur OxyMonitor-C6 déconnecté.', 'warning');
+        });
 
         const server = await bleDevice.gatt.connect();
-        const service = await server.getPrimaryService(BLE_CONFIG.SERVICE_UUID);
+        const service = await server.getPrimaryService(BLE_UUIDS.SERVICE);
 
-        // Souscription aux métriques JSON (BPM, SpO2, HRV, ready, finger)
-        const metricsChar = await service.getCharacteristic(BLE_CONFIG.METRICS_CHAR_UUID);
+        // 1. Caractéristique Métriques JSON (READ | NOTIFY)
+        const metricsChar = await service.getCharacteristic(BLE_UUIDS.METRICS);
         await metricsChar.startNotifications();
-        metricsChar.addEventListener('characteristicvaluechanged', handleBLEMetrics);
-
-        // Souscription au flux courbe PPG (paquets de 10 int16)
-        const waveChar = await service.getCharacteristic(BLE_CONFIG.PPG_WAVE_CHAR_UUID);
-        await waveChar.startNotifications();
-        waveChar.addEventListener('characteristicvaluechanged', handleBLEWave);
-
-        liveData.mode = 'ble';
-        updateConnectionUI('ble');
-        showToast('Connecté à OxyMonitor-C6 en Bluetooth !', 'success');
-      } catch (err) {
-        console.warn('Connexion BLE annulée ou échouée:', err);
-        updateConnectionUI('disconnected');
-        if (err.name !== 'NotFoundError') {
-          showToast(`Erreur Bluetooth : ${err.message}`, 'error');
-        }
-      }
-    }
-
-    function onBLEDisconnected() {
-      liveData.mode = 'disconnected';
-      liveData.finger = false;
-      liveData.bpm = 0;
-      liveData.spo2 = 0;
-      liveData.hrv = 0;
-      liveData.hrvReady = false;
-      updateConnectionUI('disconnected');
-      updateLiveMetricsUI();
-      showToast('OxyMonitor-C6 déconnecté.', 'warning');
-    }
-
-    function handleBLEMetrics(event) {
-      try {
-        const decoder = new TextDecoder('utf-8');
-        const jsonStr = decoder.decode(event.target.value);
-        const data = JSON.parse(jsonStr);
-
-        liveData.finger = Boolean(data.finger);
-        liveData.bpm = Number(data.bpm) || 0;
-        liveData.spo2 = Number(data.spo2) || 0;
-        liveData.hrv = Number(data.hrv) || 0;
-        liveData.hrvReady = Boolean(data.ready);
-
-        if (liveData.finger && liveData.bpm > 0) {
-          inspectedSessionId = null; // Revient à l'analyse en direct
-          if (guidedRec.active) {
-            guidedRec.samples.push({
-              bpm: liveData.bpm,
-              spo2: liveData.spo2,
-              hrv: liveData.hrv,
-              hrvReady: liveData.hrvReady
-            });
+        metricsChar.addEventListener('characteristicvaluechanged', (ev) => {
+          try {
+            const text = new TextDecoder('utf-8').decode(ev.target.value);
+            const payload = JSON.parse(text);
+            telemetry.finger = Boolean(payload.finger);
+            telemetry.bpm = Number(payload.bpm) || 0;
+            telemetry.spo2 = Number(payload.spo2) || 0;
+            telemetry.hrv = Number(payload.hrv) || 0;
+            telemetry.ready = Boolean(payload.ready);
+            refreshLiveCards();
+          } catch (parseErr) {
+            console.warn('Trame JSON BLE ignorée:', parseErr);
           }
+        });
+
+        // 2. Caractéristique Onde PPG binaire Int16Array (NOTIFY)
+        const waveChar = await service.getCharacteristic(BLE_UUIDS.WAVE);
+        await waveChar.startNotifications();
+        waveChar.addEventListener('characteristicvaluechanged', (ev) => {
+          const dv = ev.target.value;
+          const count = dv.byteLength / 2;
+          for (let i = 0; i < count; i++) {
+            pushPPGSample(dv.getInt16(i * 2, true));
+          }
+        });
+
+        telemetry.mode = 'ble';
+        updateBLEStatusUI('ble');
+        showToast(`Connecté à ${bleDevice.name || 'OxyMonitor-C6'} !`, 'success');
+      } catch (err) {
+        updateBLEStatusUI('disconnected');
+        const errMsg = err?.message || (typeof err === 'string' ? err : JSON.stringify(err)) || String(err);
+        if (!errMsg.toLowerCase().includes('cancel') && err?.name !== 'NotFoundError') {
+          showToast(`Erreur Bluetooth : ${errMsg}`, 'error');
         }
-
-        updateLiveMetricsUI();
-      } catch (e) {
-        console.warn('Trame JSON BLE invalide:', e);
       }
     }
 
-    function handleBLEWave(event) {
-      const dataView = event.target.value;
-      const sampleCount = dataView.byteLength / 2;
-      for (let i = 0; i < sampleCount; i++) {
-        const val = dataView.getInt16(i * 2, true); // Little-endian int16
-        pushWavePoint(val);
-      }
-    }
-
-    // =========================================================================
-    // 6. SIMULATEUR DE CAPTEUR PPG (Pour tests sans matériel branché)
-    // =========================================================================
     function toggleSimulation() {
-      if (liveData.mode === 'sim') {
+      if (telemetry.mode === 'sim') {
         stopSimulation();
-      } else {
-        if (liveData.mode === 'ble' && bleDevice && bleDevice.gatt.connected) {
-          bleDevice.gatt.disconnect();
-        }
-        startSimulation();
+        return;
       }
-    }
-
-    function startSimulation() {
-      liveData.mode = 'sim';
+      if (telemetry.mode === 'ble' && bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+      }
+      telemetry.mode = 'sim';
       simPhase = 0;
-      updateConnectionUI('sim');
-      showToast('Mode simulation capteur activé.', 'info');
+      updateBLEStatusUI('sim');
+      showToast('Mode simulation activé.', 'info');
 
-      let tick = 0;
-      simTimer = setInterval(() => {
-        const preset = document.getElementById('sim-preset').value;
-        if (preset === 'no_finger') {
-          liveData.finger = false;
-          liveData.bpm = 0;
-          liveData.spo2 = 0;
-          liveData.hrv = 0;
-          liveData.hrvReady = false;
-          pushWavePoint(0);
-          if (tick % 10 === 0) updateLiveMetricsUI();
-          tick++;
+      let step = 0;
+      simInterval = setInterval(() => {
+        const scenario = document.getElementById('sim-scenario').value;
+        if (scenario === 'nofinger') {
+          telemetry.finger = false;
+          telemetry.bpm = 0;
+          telemetry.spo2 = 0;
+          telemetry.hrv = 0;
+          telemetry.ready = false;
+          pushPPGSample(0);
+          if (step % 10 === 0) refreshLiveCards();
+          step++;
           return;
         }
 
-        liveData.finger = true;
-        const params = {
-          calm: { baseBpm: 62, spo2: 99, hrv: 64 },
-          post_sport: { baseBpm: 94, spo2: 97, hrv: 26 },
-          fatigue: { baseBpm: 78, spo2: 96, hrv: 31 }
-        }[preset] || { baseBpm: 65, spo2: 98, hrv: 52 };
+        telemetry.finger = true;
+        const cfg = {
+          rest: { bpm: 62, spo2: 99, hrv: 64 },
+          sport: { bpm: 94, spo2: 97, hrv: 26 },
+          fatigue: { bpm: 78, spo2: 96, hrv: 31 }
+        }[scenario] || { bpm: 64, spo2: 98, hrv: 54 };
 
-        // Génération d'une onde PPG réaliste avec pic systolique + onde dicrote
-        const freqHz = params.baseBpm / 60;
-        const dt = 0.04; // 25 Hz
-        simPhase = (simPhase + dt * freqHz) % 1;
+        const freq = cfg.bpm / 60;
+        simPhase = (simPhase + 0.04 * freq) % 1;
+        const systole = Math.exp(-Math.pow((simPhase - 0.18) / 0.055, 2)) * 115;
+        const dicrotic = Math.exp(-Math.pow((simPhase - 0.36) / 0.075, 2)) * 40;
+        const sample = systole + dicrotic - 22 + (Math.random() - 0.5) * 3.5;
+        pushPPGSample(sample);
 
-        const systole = Math.exp(-Math.pow((simPhase - 0.18) / 0.055, 2)) * 120;
-        const dicrotic = Math.exp(-Math.pow((simPhase - 0.36) / 0.075, 2)) * 42;
-        const noise = (Math.random() - 0.5) * 4;
-        const sample = systole + dicrotic - 25 + noise;
-        pushWavePoint(sample);
-
-        if (tick % 12 === 0) {
-          liveData.bpm = Math.round((params.baseBpm + (Math.random() - 0.5) * 2.4) * 10) / 10;
-          liveData.spo2 = params.spo2;
-          liveData.hrv = Math.round((params.hrv + (Math.random() - 0.5) * 3.0) * 10) / 10;
-          liveData.hrvReady = true;
-          inspectedSessionId = null;
-
-          if (guidedRec.active) {
-            guidedRec.samples.push({
-              bpm: liveData.bpm,
-              spo2: liveData.spo2,
-              hrv: liveData.hrv,
-              hrvReady: true
-            });
-          }
-          updateLiveMetricsUI();
+        if (step % 12 === 0) {
+          telemetry.bpm = Math.round((cfg.bpm + (Math.random() - 0.5) * 2) * 10) / 10;
+          telemetry.spo2 = cfg.spo2;
+          telemetry.hrv = Math.round((cfg.hrv + (Math.random() - 0.5) * 2.6) * 10) / 10;
+          telemetry.ready = true;
+          refreshLiveCards();
         }
-        tick++;
+        step++;
       }, 40);
     }
 
     function stopSimulation() {
-      if (simTimer) {
-        clearInterval(simTimer);
-        simTimer = null;
+      if (simInterval) {
+        clearInterval(simInterval);
+        simInterval = null;
       }
-      liveData.mode = 'disconnected';
-      liveData.finger = false;
-      liveData.bpm = 0;
-      liveData.spo2 = 0;
-      liveData.hrv = 0;
-      liveData.hrvReady = false;
-      updateConnectionUI('disconnected');
-      updateLiveMetricsUI();
+      telemetry.mode = 'disconnected';
+      telemetry.finger = false;
+      telemetry.bpm = 0;
+      telemetry.spo2 = 0;
+      telemetry.hrv = 0;
+      telemetry.ready = false;
+      updateBLEStatusUI('disconnected');
+      refreshLiveCards();
     }
 
-    function pushWavePoint(val) {
-      const arr = liveData.wavePoints;
-      const peaks = liveData.peakFlags;
-      arr.push(val);
-      arr.shift();
-
-      // Détection simple de maximum local pour marquer les pics systoliques sur le graphe
-      const n = arr.length;
-      const isPeak = n >= 5 && arr[n - 2] > arr[n - 3] && arr[n - 2] >= arr[n - 1] && arr[n - 2] > 35;
-      peaks.push(isPeak);
-      peaks.shift();
+    function pushPPGSample(val) {
+      const w = telemetry.wave;
+      const p = telemetry.peaks;
+      w.push(val);
+      w.shift();
+      const n = w.length;
+      const isPeak = n >= 5 && w[n - 2] > w[n - 3] && w[n - 2] >= w[n - 1] && w[n - 2] > 32;
+      p.push(isPeak);
+      p.shift();
     }
 
     // =========================================================================
-    // 7. RENDU OSCILLOSCOPE PPG (HTML5 Canvas)
+    // 5. DESSIN CANVAS PPG & TENDANCES
     // =========================================================================
-    function renderPPGCanvas() {
+    function renderPPGCanvasLoop() {
       const canvas = document.getElementById('ppg-canvas');
-      if (!canvas) return;
-      const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.getBoundingClientRect();
-      if (canvas.width !== Math.floor(rect.width * dpr) || canvas.height !== Math.floor(rect.height * dpr)) {
-        canvas.width = Math.floor(rect.width * dpr);
-        canvas.height = Math.floor(rect.height * dpr);
-      }
+      if (canvas && !document.getElementById('tab-live').classList.contains('hidden')) {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          if (canvas.width !== Math.floor(rect.width * dpr) || canvas.height !== Math.floor(rect.height * dpr)) {
+            canvas.width = Math.floor(rect.width * dpr);
+            canvas.height = Math.floor(rect.height * dpr);
+          }
+          const ctx = canvas.getContext('2d');
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          const W = rect.width;
+          const H = rect.height;
 
-      const ctx = canvas.getContext('2d');
-      ctx.save();
-      ctx.scale(dpr, dpr);
-      const W = rect.width;
-      const H = rect.height;
+          ctx.clearRect(0, 0, W, H);
 
-      // Fond sombre médical
-      ctx.fillStyle = '#020617';
-      ctx.fillRect(0, 0, W, H);
-
-      // Grille millimétrée subtile
-      ctx.strokeStyle = 'rgba(30, 41, 59, 0.7)';
-      ctx.lineWidth = 1;
-      const gridStep = 24;
-      for (let x = 0; x < W; x += gridStep) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, H);
-        ctx.stroke();
-      }
-      for (let y = 0; y < H; y += gridStep) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(W, y);
-        ctx.stroke();
-      }
-
-      const overlay = document.getElementById('canvas-overlay-msg');
-      if (liveData.mode === 'disconnected') {
-        overlay.classList.remove('hidden');
-        ctx.restore();
-        return;
-      } else {
-        overlay.classList.add('hidden');
-      }
-
-      // Auto-échelle douce sur les points visibles
-      const pts = liveData.wavePoints;
-      let minV = Infinity, maxV = -Infinity;
-      for (let i = 0; i < pts.length; i++) {
-        if (pts[i] < minV) minV = pts[i];
-        if (pts[i] > maxV) maxV = pts[i];
-      }
-      const span = Math.max(40, maxV - minV);
-      const mid = (maxV + minV) / 2;
-
-      // Tracé de la courbe PPG
-      ctx.beginPath();
-      ctx.strokeStyle = liveData.finger ? '#14b8a6' : '#475569';
-      ctx.lineWidth = 2.4;
-      ctx.lineJoin = 'round';
-
-      for (let i = 0; i < pts.length; i++) {
-        const x = (i / (pts.length - 1)) * W;
-        const norm = (pts[i] - mid) / (span * 1.25);
-        const y = H / 2 - norm * (H * 0.78);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-
-      // Marqueurs rouges sur les pics systoliques détectés
-      if (liveData.finger) {
-        ctx.fillStyle = '#f43f5e';
-        for (let i = 1; i < pts.length - 1; i++) {
-          if (liveData.peakFlags[i]) {
-            const x = (i / (pts.length - 1)) * W;
-            const norm = (pts[i] - mid) / (span * 1.25);
-            const y = H / 2 - norm * (H * 0.78);
+          // Grille médicale ultra-discrète
+          ctx.strokeStyle = '#E2E8F0';
+          ctx.lineWidth = 0.7;
+          for (let x = 0; x < W; x += 32) {
             ctx.beginPath();
-            ctx.arc(x, y, 3.5, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, H);
+            ctx.stroke();
           }
-        }
-      }
-
-      ctx.restore();
-      requestAnimationFrame(renderPPGCanvas);
-    }
-
-    // =========================================================================
-    // 8. MOTEUR D'ANALYSE & CONSEILS EN FRANÇAIS (Personnalisé par profil)
-    // =========================================================================
-    function generatePersonalizedAnalysis(metrics, profile, baseline) {
-      const { bpm, spo2, hrv, sourceText } = metrics;
-      const interpretations = [];
-      const advices = [];
-      let statusLabel = 'État global : Équilibré';
-      let statusStyle = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-
-      // 1. Analyse SpO2
-      if (spo2 >= 95) {
-        interpretations.push(
-          `<strong>Oxygénation (SpO2 à ${spo2} %) :</strong> Votre saturation périphérique en oxygène est dans la plage normale attendue au repos (95 à 100 %). Le transport d'oxygène vers les tissus est optimal.`
-        );
-      } else if (spo2 >= 92) {
-        statusLabel = 'État global : À surveiller';
-        statusStyle = 'bg-amber-50 text-amber-800 border-amber-200';
-        interpretations.push(
-          `<strong>Oxygénation (SpO2 à ${spo2} %) :</strong> Valeur légèrement en dessous de la normale habituelle (95 %). Sur un capteur au doigt, cela peut venir d'une main froide, d'une pression trop forte sur le clip ou d'une fatigue respiratoire.`
-        );
-        advices.push('Réchauffez vos mains, relâchez la pression sur le doigt et refaites une mesure calme de 60 secondes.');
-      } else {
-        statusLabel = 'Signal faible ou SpO2 basse';
-        statusStyle = 'bg-rose-50 text-rose-800 border-rose-200';
-        interpretations.push(
-          `<strong>Oxygénation (SpO2 à ${spo2} %) :</strong> Lecture basse. Vérifiez d'abord que votre doigt est bien centré sur la fenêtre optique du MAX30101 et immobile.`
-        );
-        advices.push('Si la mesure est confirmée au calme et s’accompagne d’un essoufflement, consultez un professionnel de santé.');
-      }
-
-      // 2. Analyse BPM par rapport au profil (sportif vs sédentaire) et à la ligne de base
-      const isAthlete = profile.activity === 'Sportif régulier' || profile.activity === "Athlète d'endurance";
-      if (baseline.bpm) {
-        const diffBpm = bpm - baseline.bpm;
-        if (diffBpm >= 10) {
-          if (statusLabel.includes('Équilibré')) {
-            statusLabel = 'État global : Sollicitation / Fatigue';
-            statusStyle = 'bg-amber-50 text-amber-800 border-amber-200';
+          for (let y = 0; y < H; y += 32) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(W, y);
+            ctx.stroke();
           }
-          interpretations.push(
-            `<strong>Rythme cardiaque (${bpm} BPM) :</strong> Votre fréquence est supérieure de <strong>+${diffBpm} bpm</strong> à votre moyenne habituelle (${baseline.bpm} bpm), ce qui traduit une sollicitation active (effort récent, stress, caféine ou récupération incomplète).`
-          );
-        } else if (diffBpm <= -6) {
-          interpretations.push(
-            `<strong>Rythme cardiaque (${bpm} BPM) :</strong> Votre pouls est plus calme que votre moyenne habituelle (${baseline.bpm} bpm), signe d'un bon relâchement cardiaque.`
-          );
-        } else {
-          interpretations.push(
-            `<strong>Rythme cardiaque (${bpm} BPM) :</strong> Stable et parfaitement cohérent avec votre ligne de base personnelle (${baseline.bpm} bpm) et votre profil <em>${profile.activity.toLowerCase()}</em>.`
-          );
-        }
-      } else {
-        interpretations.push(
-          `<strong>Rythme cardiaque (${bpm} BPM) :</strong> ${isAthlete && bpm < 62 ? 'Fréquence basse typique d’un cœur entraîné.' : 'Fréquence cardiaque dans les valeurs habituelles au repos.'} Enregistrez plusieurs séances pour établir votre référence personnelle.`
-        );
-      }
 
-      // 3. Analyse HRV (RMSSD) vs ligne de base personnelle
-      if (hrv > 0) {
-        if (baseline.hrv) {
-          const ratio = (hrv - baseline.hrv) / baseline.hrv;
-          if (ratio <= -0.18) {
-            statusLabel = 'Récupération incomplète';
-            statusStyle = 'bg-amber-50 text-amber-800 border-amber-200';
-            interpretations.push(
-              `<strong>Variabilité HRV (${hrv} ms) :</strong> Votre RMSSD est en baisse de <strong>${Math.abs(Math.round(ratio * 100))} %</strong> par rapport à votre référence (${baseline.hrv} ms). Votre système nerveux autonome montre un signe de fatigue ou de stress.`
-            );
-            advices.push(
-              isAthlete
-                ? 'Allégez l’intensité de votre entraînement aujourd’hui (privilégiez endurance douce ou mobilité) et soignez votre sommeil.'
-                : 'Accordez-vous une pause récupération, hydratez-vous bien et pratiquez 5 minutes de respiration lente (cohérence cardiaque).'
-            );
-          } else if (ratio >= 0.12) {
-            interpretations.push(
-              `<strong>Variabilité HRV (${hrv} ms) :</strong> Excellente variabilité (+${Math.round(ratio * 100)} % vs votre référence de ${baseline.hrv} ms). Votre système parasympathique (récupération) est très actif.`
-            );
-            advices.push(
-              isAthlete
-                ? 'Très bonne fenêtre de récupération : votre organisme est prêt pour une séance qualitative ou soutenue.'
-                : 'Très bon équilibre nerveux aujourd’hui : maintenez vos habitudes de sommeil et d’activité régulière.'
-            );
+          const overlay = document.getElementById('ppg-empty-overlay');
+          if (telemetry.mode === 'disconnected') {
+            overlay.classList.remove('hidden');
           } else {
-            interpretations.push(
-              `<strong>Variabilité HRV (${hrv} ms) :</strong> Dans votre zone d'équilibre habituelle (référence : ${baseline.hrv} ms). Votre organisme assimile bien votre rythme actuel.`
-            );
-            advices.push('Continuez à effectuer vos mesures dans les mêmes conditions (idéalement le matin au réveil, assis au calme) pour garder un suivi fiable.');
+            overlay.classList.add('hidden');
+            const pts = telemetry.wave;
+            let minV = Infinity, maxV = -Infinity;
+            for (let i = 0; i < pts.length; i++) {
+              if (pts[i] < minV) minV = pts[i];
+              if (pts[i] > maxV) maxV = pts[i];
+            }
+            const span = Math.max(40, maxV - minV);
+            const mid = (maxV + minV) / 2;
+
+            ctx.beginPath();
+            ctx.strokeStyle = telemetry.finger ? '#0284C7' : '#94A3B8';
+            ctx.lineWidth = 2.2;
+            ctx.lineJoin = 'round';
+            for (let i = 0; i < pts.length; i++) {
+              const x = (i / (pts.length - 1)) * W;
+              const norm = (pts[i] - mid) / (span * 1.25);
+              const y = H / 2 - norm * (H * 0.76);
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            if (telemetry.finger) {
+              ctx.fillStyle = '#059669';
+              for (let i = 1; i < pts.length - 1; i++) {
+                if (telemetry.peaks[i]) {
+                  const x = (i / (pts.length - 1)) * W;
+                  const norm = (pts[i] - mid) / (span * 1.25);
+                  const y = H / 2 - norm * (H * 0.76);
+                  ctx.beginPath();
+                  ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
+            }
           }
-        } else {
-          interpretations.push(
-            `<strong>Variabilité HRV (${hrv} ms) :</strong> Le RMSSD mesure les micro-variations entre vos battements. Plus cette valeur est élevée au repos, meilleure est votre capacité de récupération.`
-          );
-          advices.push('Enregistrez au moins 3 séances au repos pour que OxyMonitor calcule votre ligne de base personnelle.');
+          ctx.restore();
         }
-      } else {
-        interpretations.push(
-          `<strong>Variabilité HRV :</strong> En cours de stabilisation. Restez immobile pendant 15 à 30 secondes pour obtenir un RMSSD précis.`
-        );
       }
-
-      if (advices.length === 0) {
-        advices.push('Hydratez-vous régulièrement et conservez une heure fixe de mesure pour suivre vos tendances sur 7 jours.');
-      }
-
-      return { sourceText, statusLabel, statusStyle, interpretations, advices };
+      requestAnimationFrame(renderPPGCanvasLoop);
     }
 
-    // =========================================================================
-    // 9. ENREGISTREMENT DE SESSION (Guidé 60s ou Instantané)
-    // =========================================================================
-    function startOrStopGuidedRecording() {
-      if (guidedRec.active) {
-        finishGuidedRecording(false);
-        return;
-      }
-
-      if (liveData.mode === 'disconnected' || !liveData.finger || liveData.bpm <= 0) {
-        showToast('Connectez le capteur (ou activez la simulation) et posez votre doigt avant de lancer la mesure.', 'warning');
-        return;
-      }
-
-      guidedRec = {
-        active: true,
-        startTime: Date.now(),
-        durationSec: 60,
-        samples: [{
-          bpm: liveData.bpm,
-          spo2: liveData.spo2,
-          hrv: liveData.hrv,
-          hrvReady: liveData.hrvReady
-        }],
-        timerId: setInterval(() => {
-          const elapsed = Math.floor((Date.now() - guidedRec.startTime) / 1000);
-          const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
-          const secs = String(elapsed % 60).padStart(2, '0');
-          document.getElementById('rec-timer-badge').textContent = `${mins}:${secs} / 01:00`;
-
-          if (elapsed >= guidedRec.durationSec) {
-            finishGuidedRecording(true);
-          }
-        }, 500)
-      };
-
-      const btn = document.getElementById('btn-record-guided');
-      btn.textContent = 'Arrêter & Sauvegarder';
-      btn.classList.replace('bg-indigo-600', 'bg-rose-600');
-      btn.classList.replace('hover:bg-indigo-700', 'hover:bg-rose-700');
-      document.getElementById('rec-timer-badge').classList.remove('hidden');
-      showToast('Mesure guidée de 60s démarrée. Restez calme et immobile.', 'info');
-    }
-
-    function finishGuidedRecording(completedFull) {
-      if (guidedRec.timerId) clearInterval(guidedRec.timerId);
-      const samples = guidedRec.samples;
-      const elapsedSec = Math.max(5, Math.min(60, Math.round((Date.now() - guidedRec.startTime) / 1000)));
-      guidedRec.active = false;
-
-      const btn = document.getElementById('btn-record-guided');
-      btn.textContent = 'Mesure guidée (60s)';
-      btn.classList.replace('bg-rose-600', 'bg-indigo-600');
-      btn.classList.replace('hover:bg-rose-700', 'hover:bg-indigo-700');
-      document.getElementById('rec-timer-badge').classList.add('hidden');
-
-      if (!samples || samples.length === 0) {
-        showToast('Aucune donnée valide capturée pendant la session.', 'warning');
-        return;
-      }
-
-      const avgBpm = Math.round(samples.reduce((a, b) => a + b.bpm, 0) / samples.length);
-      const validSpo2 = samples.filter(s => s.spo2 > 0);
-      const avgSpo2 = validSpo2.length > 0
-        ? Math.round(validSpo2.reduce((a, b) => a + b.spo2, 0) / validSpo2.length)
-        : 98;
-      const validHrv = samples.filter(s => s.hrv > 0);
-      const avgHrv = validHrv.length > 0
-        ? Math.round(validHrv.reduce((a, b) => a + b.hrv, 0) / validHrv.length)
-        : 0;
-
-      saveSessionToActiveProfile(avgBpm, avgSpo2, avgHrv, completedFull ? 60 : elapsedSec);
-    }
-
-    function saveInstantSession() {
-      if (liveData.mode === 'disconnected' || !liveData.finger || liveData.bpm <= 0) {
-        showToast('Posez votre doigt sur le capteur (ou activez la simulation) pour sauvegarder une mesure.', 'warning');
-        return;
-      }
-      saveSessionToActiveProfile(
-        Math.round(liveData.bpm),
-        liveData.spo2 > 0 ? liveData.spo2 : 98,
-        Math.round(liveData.hrv),
-        15
-      );
-    }
-
-    function saveSessionToActiveProfile(bpm, spo2, hrv, durationSec) {
-      const profile = getActiveProfile();
-      const context = document.getElementById('session-context-input').value;
-      const feeling = Number(document.getElementById('session-feeling-input').value) || 4;
-
-      const newSession = {
-        id: 'sess_' + Date.now(),
-        timestamp: Date.now(),
-        context,
-        bpm,
-        spo2,
-        hrv,
-        feeling,
-        durationSec
-      };
-
-      profile.sessions.push(newSession);
-      saveState();
-      inspectedSessionId = newSession.id;
-      refreshAllUI();
-      showToast(`Séance enregistrée dans le dossier de ${profile.name} !`, 'success');
-    }
-
-    // =========================================================================
-    // 10. MISE À JOUR DE L'INTERFACE (Profils, Temps réel, Analyse, Historique)
-    // =========================================================================
-    function updateConnectionUI(state) {
-      const led = document.getElementById('status-led');
-      const statusText = document.getElementById('connection-status');
-      const bleBtn = document.getElementById('btn-ble-connect');
-      const bleLabel = document.getElementById('ble-btn-label');
-      const simDot = document.getElementById('sim-dot');
-      const simLabel = document.getElementById('sim-btn-label');
-      const simControls = document.getElementById('sim-controls');
-
-      if (state === 'ble') {
-        led.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-        statusText.textContent = 'Connecté en Bluetooth (OxyMonitor-C6)';
-        bleLabel.textContent = 'Déconnecter BLE';
-        bleBtn.classList.replace('bg-teal-600', 'bg-slate-800');
-        bleBtn.classList.replace('hover:bg-teal-700', 'hover:bg-slate-900');
-        simDot.className = 'w-2 h-2 rounded-full bg-slate-400';
-        simLabel.textContent = 'Simuler capteur';
-        simControls.classList.add('hidden');
-      } else if (state === 'connecting') {
-        led.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
-        statusText.textContent = 'Recherche Bluetooth de OxyMonitor-C6...';
-      } else if (state === 'sim') {
-        led.className = 'w-2.5 h-2.5 rounded-full bg-indigo-500';
-        statusText.textContent = 'Mode simulation actif (données synthétiques)';
-        bleLabel.textContent = 'Connecter OxyMonitor-C6';
-        bleBtn.classList.replace('bg-slate-800', 'bg-teal-600');
-        bleBtn.classList.replace('hover:bg-slate-900', 'hover:bg-teal-700');
-        simDot.className = 'w-2 h-2 rounded-full bg-indigo-600';
-        simLabel.textContent = 'Arrêter simulation';
-        simControls.classList.remove('hidden');
-      } else {
-        led.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
-        statusText.textContent = 'Capteur déconnecté';
-        bleLabel.textContent = 'Connecter OxyMonitor-C6';
-        bleBtn.classList.replace('bg-slate-800', 'bg-teal-600');
-        bleBtn.classList.replace('hover:bg-slate-900', 'hover:bg-teal-700');
-        simDot.className = 'w-2 h-2 rounded-full bg-slate-400';
-        simLabel.textContent = 'Simuler capteur';
-        simControls.classList.add('hidden');
-      }
-    }
-
-    function updateLiveMetricsUI() {
-      const profile = getActiveProfile();
-      const baseline = computeUserBaseline(profile);
-
-      const fingerBadge = document.getElementById('finger-badge');
-      const hrvStateBadge = document.getElementById('hrv-state-badge');
-      const heartIcon = document.getElementById('heart-icon');
-
-      const bpmEl = document.getElementById('live-bpm');
-      const spo2El = document.getElementById('live-spo2');
-      const hrvEl = document.getElementById('live-hrv');
-
-      const bpmDeltaEl = document.getElementById('bpm-delta-badge');
-      const spo2StatusEl = document.getElementById('spo2-status-badge');
-      const hrvDeltaEl = document.getElementById('hrv-delta-badge');
-
-      if (liveData.mode !== 'disconnected' && liveData.finger) {
-        fingerBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold';
-        fingerBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> Doigt détecté';
-        heartIcon.classList.add('animate-beat');
-
-        bpmEl.textContent = liveData.bpm > 0 ? Math.round(liveData.bpm) : '--';
-        spo2El.textContent = liveData.spo2 > 0 ? liveData.spo2 : '--';
-
-        if (liveData.hrvReady && liveData.hrv > 0) {
-          hrvEl.textContent = Math.round(liveData.hrv);
-          hrvStateBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 font-semibold';
-          hrvStateBadge.textContent = 'HRV : calculée (RMSSD)';
-        } else {
-          hrvEl.textContent = '--';
-          hrvStateBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium';
-          hrvStateBadge.textContent = 'HRV : calibrage IBI...';
-        }
-
-        // Deltas vs Baseline personnelle
-        if (baseline.bpm && liveData.bpm > 0) {
-          const diff = Math.round(liveData.bpm) - baseline.bpm;
-          bpmDeltaEl.textContent = `${diff >= 0 ? '+' : ''}${diff} vs réf.`;
-          bpmDeltaEl.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full ${Math.abs(diff) <= 6 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`;
-        } else {
-          bpmDeltaEl.textContent = 'En direct';
-        }
-
-        if (liveData.spo2 > 0) {
-          spo2StatusEl.textContent = liveData.spo2 >= 95 ? 'Normale' : 'À surveiller';
-          spo2StatusEl.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full ${liveData.spo2 >= 95 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`;
-        }
-
-        if (baseline.hrv && liveData.hrvReady && liveData.hrv > 0) {
-          const diffHrv = Math.round(liveData.hrv) - baseline.hrv;
-          hrvDeltaEl.textContent = `${diffHrv >= 0 ? '+' : ''}${diffHrv} ms vs réf.`;
-          hrvDeltaEl.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full ${diffHrv >= -8 ? 'bg-teal-50 text-teal-700' : 'bg-amber-50 text-amber-700'}`;
-        } else {
-          hrvDeltaEl.textContent = liveData.hrvReady ? 'Prêt' : 'Calibrage';
-        }
-
-        // Met à jour l'analyse en direct si le signal est valide
-        if (liveData.bpm > 0) {
-          renderAnalysisSection({
-            bpm: Math.round(liveData.bpm),
-            spo2: liveData.spo2 > 0 ? liveData.spo2 : 98,
-            hrv: liveData.hrvReady ? Math.round(liveData.hrv) : 0,
-            sourceText: `Analyse en temps réel pour ${profile.name} (flux capteur actif)`
-          });
-        }
-      } else {
-        fingerBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 font-medium';
-        fingerBadge.textContent = liveData.mode === 'disconnected' ? 'Capteur hors ligne' : 'Posez votre doigt dans le clip';
-        hrvStateBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 font-medium';
-        hrvStateBadge.textContent = 'HRV : en attente';
-        heartIcon.classList.remove('animate-beat');
-
-        bpmEl.textContent = '--';
-        spo2El.textContent = '--';
-        hrvEl.textContent = '--';
-        bpmDeltaEl.textContent = '--';
-        bpmDeltaEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
-        spo2StatusEl.textContent = '--';
-        spo2StatusEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
-        hrvDeltaEl.textContent = '--';
-        hrvDeltaEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
-      }
-    }
-
-    function renderAnalysisSection(metricsOverride = null) {
-      const profile = getActiveProfile();
-      const baseline = computeUserBaseline(profile);
-
-      let targetMetrics = metricsOverride;
-      if (!targetMetrics) {
-        // Cherche la séance inspectée ou la toute dernière séance enregistrée du profil
-        const chosen = (inspectedSessionId && profile.sessions.find(s => s.id === inspectedSessionId))
-          || profile.sessions[profile.sessions.length - 1];
-
-        if (!chosen) {
-          document.getElementById('analysis-source-label').textContent = `Aucune séance enregistrée pour ${profile.name}`;
-          document.getElementById('analysis-overall-badge').textContent = 'En attente de mesure';
-          document.getElementById('interpretation-blocks').innerHTML =
-            '<p>Posez votre doigt sur le capteur ou activez le mode simulation pour générer une première analyse personnalisée.</p>';
-          document.getElementById('advice-list').innerHTML =
-            '<li>• Effectuez une mesure de 60 secondes au calme pour initialiser votre profil physiologique.</li>';
-          return;
-        }
-
-        const dateStr = new Date(chosen.timestamp).toLocaleDateString('fr-FR', {
-          day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
-        });
-        targetMetrics = {
-          bpm: chosen.bpm,
-          spo2: chosen.spo2,
-          hrv: chosen.hrv,
-          sourceText: `Analyse de la séance du ${dateStr} (${chosen.context}) — ${profile.name}`
-        };
-      }
-
-      const result = generatePersonalizedAnalysis(targetMetrics, profile, baseline);
-      document.getElementById('analysis-source-label').textContent = result.sourceText;
-
-      const overallBadge = document.getElementById('analysis-overall-badge');
-      overallBadge.textContent = result.statusLabel;
-      overallBadge.className = `inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border self-start sm:self-auto ${result.statusStyle}`;
-
-      document.getElementById('interpretation-blocks').innerHTML = result.interpretations
-        .map(html => `<p class="bg-white p-2.5 rounded-lg border border-slate-200/70">${html}</p>`)
-        .join('');
-
-      document.getElementById('advice-list').innerHTML = result.advices
-        .map(txt => `<li class="flex items-start gap-2 bg-white/80 p-2.5 rounded-lg border border-teal-100"><span class="text-teal-600 font-bold mt-0.5">✓</span><span>${txt}</span></li>`)
-        .join('');
-    }
-
-    function renderProfileSelectorAndHeader() {
-      const select = document.getElementById('profile-select');
-      select.innerHTML = appState.profiles
-        .map(p => `<option value="${p.id}" ${p.id === appState.activeProfileId ? 'selected' : ''}>${p.name} (${p.age} ans)</option>`)
-        .join('');
-
-      const profile = getActiveProfile();
-      const baseline = computeUserBaseline(profile);
-
-      // Initiales avatar
-      const initials = profile.name
-        .split(' ')
-        .map(part => part[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2);
-
-      document.getElementById('profile-avatar').textContent = initials || 'US';
-      document.getElementById('profile-display-name').textContent = profile.name;
-      document.getElementById('profile-meta-badge').textContent = `${profile.age} ans · ${profile.activity}`;
-      document.getElementById('profile-context-badge').textContent = `Mesure habituelle : ${profile.defaultContext}`;
-      document.getElementById('profile-notes').textContent = profile.notes || 'Aucune note personnelle renseignée.';
-      document.getElementById('history-user-name').textContent = profile.name;
-
-      document.getElementById('baseline-bpm').textContent = baseline.bpm ? `${baseline.bpm} bpm` : '-- bpm';
-      document.getElementById('baseline-spo2').textContent = baseline.spo2 ? `${baseline.spo2} %` : '-- %';
-      document.getElementById('baseline-hrv').textContent = baseline.hrv ? `${baseline.hrv} ms` : '-- ms';
-    }
-
-    function renderHistoryTableAndChart() {
-      const profile = getActiveProfile();
-      const baseline = computeUserBaseline(profile);
-      const filterCtx = document.getElementById('history-filter-context').value;
-
-      const filtered = profile.sessions.filter(s => filterCtx === 'ALL' || s.context === filterCtx);
-      const tbody = document.getElementById('history-table-body');
-
-      if (filtered.length === 0) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="7" class="py-8 text-center text-xs text-slate-500">
-              Aucune séance enregistrée pour ce filtre.
-            </td>
-          </tr>
-        `;
-      } else {
-        // Affichage du plus récent au plus ancien
-        const reversed = [...filtered].reverse();
-        tbody.innerHTML = reversed.map(s => {
-          const d = new Date(s.timestamp).toLocaleDateString('fr-FR', {
-            day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'
-          });
-          const isSelected = inspectedSessionId === s.id;
-          return `
-            <tr class="${isSelected ? 'bg-teal-50/60' : 'hover:bg-slate-50'} transition">
-              <td class="py-3 px-4 font-medium text-slate-800 whitespace-nowrap">${d}</td>
-              <td class="py-3 px-4">
-                <span class="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${s.context}</span>
-              </td>
-              <td class="py-3 px-4 font-bold text-slate-900">${s.bpm} <span class="text-xs font-normal text-slate-500">bpm</span></td>
-              <td class="py-3 px-4 font-bold text-sky-700">${s.spo2} %</td>
-              <td class="py-3 px-4 font-bold text-teal-700">${s.hrv > 0 ? s.hrv + ' ms' : '--'}</td>
-              <td class="py-3 px-4 text-xs text-slate-600">${'★'.repeat(s.feeling)}${'☆'.repeat(5 - s.feeling)}</td>
-              <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
-                <button onclick="inspectSession('${s.id}')"
-                  class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition">
-                  Analyser
-                </button>
-                <button onclick="deleteSession('${s.id}')"
-                  class="px-2 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Supprimer">
-                  ✕
-                </button>
-              </td>
-            </tr>
-          `;
-        }).join('');
-      }
-
-      drawHistoryTrendChart(filtered, baseline);
-    }
-
-    function drawHistoryTrendChart(sessions, baseline) {
-      const canvas = document.getElementById('history-chart-canvas');
+    function drawTrendsCanvas(records) {
+      const canvas = document.getElementById('trends-canvas');
       if (!canvas) return;
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
       canvas.width = Math.floor(rect.width * dpr);
       canvas.height = Math.floor(rect.height * dpr);
 
@@ -1462,30 +1032,26 @@
       ctx.scale(dpr, dpr);
       const W = rect.width;
       const H = rect.height;
-
       ctx.clearRect(0, 0, W, H);
 
-      if (!sessions || sessions.length === 0) {
-        ctx.fillStyle = '#64748b';
+      if (!records || records.length === 0) {
+        ctx.fillStyle = '#94A3B8';
         ctx.font = '12px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Enregistrez des séances pour afficher vos courbes de progression.', W / 2, H / 2);
+        ctx.fillText('Enregistrez au moins une mesure pour visualiser vos courbes.', W / 2, H / 2);
         ctx.restore();
         return;
       }
 
-      const padL = 36, padR = 20, padT = 18, padB = 26;
+      const padL = 34, padR = 16, padT = 16, padB = 24;
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
-
-      // Échelle commune 20 -> 120 (couvre bien HRV ms et BPM)
       const minY = 20, maxY = 120;
-      const toY = val => padT + plotH - ((Math.max(minY, Math.min(maxY, val)) - minY) / (maxY - minY)) * plotH;
-      const toX = idx => sessions.length === 1 ? padL + plotW / 2 : padL + (idx / (sessions.length - 1)) * plotW;
+      const toY = v => padT + plotH - ((Math.max(minY, Math.min(maxY, v)) - minY) / (maxY - minY)) * plotH;
+      const toX = idx => records.length === 1 ? padL + plotW / 2 : padL + (idx / (records.length - 1)) * plotW;
 
-      // Grille horizontale + graduations
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.fillStyle = '#64748b';
+      ctx.strokeStyle = '#F1F5F9';
+      ctx.fillStyle = '#94A3B8';
       ctx.font = '10px Inter, sans-serif';
       ctx.textAlign = 'right';
       [30, 50, 70, 90, 110].forEach(val => {
@@ -1497,228 +1063,638 @@
         ctx.fillText(String(val), padL - 6, y + 3);
       });
 
-      // Ligne pointillée de référence HRV personnelle
-      if (baseline.hrv) {
-        const yBase = toY(baseline.hrv);
-        ctx.save();
-        ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = '#14b8a6';
-        ctx.lineWidth = 1.5;
+      const plotSeries = (getter, color) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(padL, yBase);
-        ctx.lineTo(W - padR, yBase);
+        records.forEach((r, i) => {
+          const x = toX(i);
+          const y = toY(getter(r));
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
         ctx.stroke();
-        ctx.restore();
-      }
 
-      // Courbe BPM (Rose)
-      ctx.strokeStyle = '#f43f5e';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      sessions.forEach((s, i) => {
-        const x = toX(i);
-        const y = toY(s.bpm);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
+        ctx.fillStyle = color;
+        records.forEach((r, i) => {
+          ctx.beginPath();
+          ctx.arc(toX(i), toY(getter(r)), 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      };
 
-      // Courbe HRV (Teal)
-      ctx.strokeStyle = '#0d9488';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      sessions.forEach((s, i) => {
-        const x = toX(i);
-        const y = toY(s.hrv || 40);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
+      plotSeries(r => r.spo2, '#10B981');
+      plotSeries(r => r.bpm, '#F43F5E');
+      plotSeries(r => r.hrv || 45, '#0284C7');
 
-      // Points + Dates axe X
       ctx.textAlign = 'center';
-      sessions.forEach((s, i) => {
-        const x = toX(i);
-        // Point BPM
-        ctx.fillStyle = '#f43f5e';
-        ctx.beginPath();
-        ctx.arc(x, toY(s.bpm), 3.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Point HRV
-        ctx.fillStyle = '#0d9488';
-        ctx.beginPath();
-        ctx.arc(x, toY(s.hrv || 40), 4, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Date
-        const label = new Date(s.timestamp).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
-        ctx.fillStyle = '#64748b';
-        ctx.fillText(label, x, H - 8);
+      ctx.fillStyle = '#64748B';
+      records.forEach((r, i) => {
+        const d = new Date(r.timestamp).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+        ctx.fillText(d, toX(i), H - 6);
       });
 
       ctx.restore();
     }
 
-    function refreshAllUI() {
-      renderProfileSelectorAndHeader();
-      updateLiveMetricsUI();
-      if (liveData.mode === 'disconnected' || !liveData.finger) {
-        renderAnalysisSection();
-      }
-      renderHistoryTableAndChart();
-    }
-
     // =========================================================================
-    // 11. ACTIONS UTILISATEURS, EXPORT CSV & MODALE PROFIL
+    // 6. MISE À JOUR DES VUES (AUTH, LIVE, ANALYSE, HISTORIQUE, PROFIL)
     // =========================================================================
-    window.inspectSession = function(sessionId) {
-      inspectedSessionId = sessionId;
-      renderAnalysisSection();
-      renderHistoryTableAndChart();
-      showToast('Analyse mise à jour avec la séance sélectionnée.', 'info');
-    };
+    function updateBLEStatusUI(state) {
+      const pill = document.getElementById('header-ble-pill');
+      const dot = document.getElementById('header-ble-dot');
+      const txt = document.getElementById('header-ble-text');
+      const btnLabel = document.getElementById('btn-ble-label');
+      const simLabel = document.getElementById('btn-sim-label');
+      const simBanner = document.getElementById('sim-banner');
 
-    window.deleteSession = function(sessionId) {
-      const profile = getActiveProfile();
-      profile.sessions = profile.sessions.filter(s => s.id !== sessionId);
-      if (inspectedSessionId === sessionId) inspectedSessionId = null;
-      saveState();
-      refreshAllUI();
-      showToast('Séance supprimée de votre historique.', 'info');
-    };
-
-    function exportActiveUserCSV() {
-      const profile = getActiveProfile();
-      if (!profile.sessions.length) {
-        showToast('Aucune donnée à exporter pour ce profil.', 'warning');
-        return;
-      }
-      const headers = ['Date_ISO', 'Utilisateur', 'Age', 'Activite', 'Contexte', 'BPM', 'SpO2_%', 'HRV_RMSSD_ms', 'Ressenti_sur_5'];
-      const rows = profile.sessions.map(s => [
-        new Date(s.timestamp).toISOString(),
-        `"${profile.name}"`,
-        profile.age,
-        `"${profile.activity}"`,
-        `"${s.context}"`,
-        s.bpm,
-        s.spo2,
-        s.hrv,
-        s.feeling
-      ].join(';'));
-
-      const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `OxyMonitor_${profile.name.replace(/\s+/g, '_')}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast(`Export CSV téléchargé pour ${profile.name}.`, 'success');
-    }
-
-    function openProfileModal(isEdit = false) {
-      const modal = document.getElementById('profile-modal');
-      const title = document.getElementById('modal-title');
-      if (isEdit) {
-        const p = getActiveProfile();
-        title.textContent = 'Modifier le Profil Utilisateur';
-        document.getElementById('form-profile-id').value = p.id;
-        document.getElementById('form-name').value = p.name;
-        document.getElementById('form-age').value = p.age;
-        document.getElementById('form-activity').value = p.activity;
-        document.getElementById('form-context').value = p.defaultContext;
-        document.getElementById('form-notes').value = p.notes || '';
+      if (state === 'ble') {
+        pill.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+        txt.textContent = 'Connecté à OxyMonitor-C6';
+        btnLabel.textContent = 'Déconnecter BLE';
+        simLabel.textContent = 'Mode Simulation';
+        simBanner.classList.add('hidden');
+      } else if (state === 'connecting') {
+        pill.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-500 animate-ping';
+        txt.textContent = 'Connexion...';
+      } else if (state === 'sim') {
+        pill.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-500';
+        txt.textContent = 'Simulation active';
+        btnLabel.textContent = 'Connecter capteur BLE';
+        simLabel.textContent = 'Arrêter simulation';
+        simBanner.classList.remove('hidden');
       } else {
-        title.textContent = 'Créer un Nouveau Profil Personnel';
-        document.getElementById('form-profile-id').value = '';
-        document.getElementById('form-name').value = '';
-        document.getElementById('form-age').value = 30;
-        document.getElementById('form-activity').value = 'Sportif régulier';
-        document.getElementById('form-context').value = 'Au réveil au repos';
-        document.getElementById('form-notes').value = '';
+        pill.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
+        txt.textContent = 'Déconnecté';
+        btnLabel.textContent = 'Connecter capteur BLE';
+        simLabel.textContent = 'Mode Simulation';
+        simBanner.classList.add('hidden');
       }
-      modal.classList.remove('hidden');
     }
 
-    function closeProfileModal() {
-      document.getElementById('profile-modal').classList.add('hidden');
-    }
+    function refreshLiveCards() {
+      const fingerBadge = document.getElementById('live-finger-badge');
+      const heartIcon = document.getElementById('icon-heart');
+      const bpmEl = document.getElementById('val-bpm');
+      const spo2El = document.getElementById('val-spo2');
+      const hrvEl = document.getElementById('val-hrv');
+      const bpmBadge = document.getElementById('card-bpm-badge');
+      const spo2Badge = document.getElementById('card-spo2-badge');
+      const hrvBadge = document.getElementById('card-hrv-badge');
+      const hrvSub = document.getElementById('card-hrv-sub');
 
-    // =========================================================================
-    // 12. INITIALISATION DES ÉVÉNEMENTS
-    // =========================================================================
-    window.addEventListener('DOMContentLoaded', () => {
-      document.getElementById('btn-ble-connect').addEventListener('click', toggleBLEConnection);
-      document.getElementById('btn-sim-toggle').addEventListener('click', toggleSimulation);
-      document.getElementById('btn-record-guided').addEventListener('click', startOrStopGuidedRecording);
-      document.getElementById('btn-save-instant').addEventListener('click', saveInstantSession);
-      document.getElementById('btn-export-csv').addEventListener('click', exportActiveUserCSV);
+      if (telemetry.mode !== 'disconnected' && telemetry.finger) {
+        fingerBadge.className = 'text-xs font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+        fingerBadge.textContent = 'Doigt détecté';
+        heartIcon.classList.remove('opacity-40');
+        heartIcon.classList.add('pulse-active');
 
-      document.getElementById('profile-select').addEventListener('change', (e) => {
-        appState.activeProfileId = e.target.value;
-        inspectedSessionId = null;
-        saveState();
-        refreshAllUI();
-      });
+        bpmEl.textContent = telemetry.bpm > 0 ? Math.round(telemetry.bpm) : '--';
+        spo2El.textContent = telemetry.spo2 > 0 ? telemetry.spo2 : '--';
 
-      document.getElementById('history-filter-context').addEventListener('change', () => {
-        renderHistoryTableAndChart();
-      });
+        bpmBadge.textContent = telemetry.bpm > 0 ? (telemetry.bpm >= 50 && telemetry.bpm <= 95 ? 'Normal' : 'Élevé') : '--';
+        bpmBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700';
 
-      document.getElementById('btn-new-profile').addEventListener('click', () => openProfileModal(false));
-      document.getElementById('btn-edit-profile').addEventListener('click', () => openProfileModal(true));
-      document.getElementById('btn-close-modal').addEventListener('click', closeProfileModal);
-      document.getElementById('btn-cancel-modal').addEventListener('click', closeProfileModal);
-
-      document.getElementById('profile-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const editId = document.getElementById('form-profile-id').value;
-        const name = document.getElementById('form-name').value.trim();
-        const age = Number(document.getElementById('form-age').value) || 30;
-        const activity = document.getElementById('form-activity').value;
-        const defaultContext = document.getElementById('form-context').value;
-        const notes = document.getElementById('form-notes').value.trim();
-
-        if (!name) return;
-
-        if (editId) {
-          const existing = appState.profiles.find(p => p.id === editId);
-          if (existing) {
-            existing.name = name;
-            existing.age = age;
-            existing.activity = activity;
-            existing.defaultContext = defaultContext;
-            existing.notes = notes;
-          }
-          showToast(`Profil de ${name} mis à jour.`, 'success');
-        } else {
-          const newId = 'user_' + Date.now();
-          appState.profiles.push({
-            id: newId,
-            name,
-            age,
-            activity,
-            defaultContext,
-            notes,
-            sessions: []
-          });
-          appState.activeProfileId = newId;
-          showToast(`Nouveau profil créé pour ${name}.`, 'success');
+        if (telemetry.spo2 > 0) {
+          const ok = telemetry.spo2 >= 95;
+          spo2Badge.textContent = ok ? 'Normal' : 'Vigilance';
+          spo2Badge.className = `text-[11px] font-medium px-2 py-0.5 rounded-full ${ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`;
         }
 
-        saveState();
-        closeProfileModal();
-        refreshAllUI();
+        if (telemetry.ready && telemetry.hrv > 0) {
+          hrvEl.textContent = Math.round(telemetry.hrv);
+          hrvBadge.textContent = 'Calibré';
+          hrvBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-50 text-sky-700';
+          hrvSub.textContent = 'RMSSD calculé sur intervalles R-R';
+        } else {
+          hrvEl.textContent = '--';
+          hrvBadge.textContent = 'Calibrage...';
+          hrvBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700';
+          hrvSub.textContent = 'Stabilisation sur 5 battements...';
+        }
+      } else {
+        fingerBadge.className = 'text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600';
+        fingerBadge.textContent = telemetry.mode === 'disconnected' ? 'En attente du capteur' : 'Posez votre doigt';
+        heartIcon.classList.add('opacity-40');
+        heartIcon.classList.remove('pulse-active');
+
+        bpmEl.textContent = '--';
+        spo2El.textContent = '--';
+        hrvEl.textContent = '--';
+        bpmBadge.textContent = '--';
+        bpmBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500';
+        spo2Badge.textContent = '--';
+        spo2Badge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500';
+        hrvBadge.textContent = '--';
+        hrvBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500';
+        hrvSub.textContent = 'Indicateur de récupération nerveuse';
+      }
+    }
+
+    function renderAnalysisTab() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const stats = computeUserStats(user);
+
+      // Utilise la mesure live si active, sinon la dernière mesure enregistrée
+      const hasLive = telemetry.mode !== 'disconnected' && telemetry.finger && telemetry.bpm > 0;
+      const lastRec = user.records[user.records.length - 1];
+
+      const sample = hasLive
+        ? { bpm: Math.round(telemetry.bpm), spo2: telemetry.spo2 || 98, hrv: telemetry.ready ? Math.round(telemetry.hrv) : 0, label: 'Mesure en direct' }
+        : lastRec
+          ? { bpm: lastRec.bpm, spo2: lastRec.spo2, hrv: lastRec.hrv, label: `Dernière mesure (${lastRec.context})` }
+          : null;
+
+      const subtitle = document.getElementById('analysis-context-subtitle');
+      const statusBadge = document.getElementById('analysis-status-badge');
+      const grid = document.getElementById('analysis-cards-grid');
+      const recList = document.getElementById('analysis-recommendations');
+
+      if (!sample) {
+        subtitle.textContent = `Profil : ${user.name} (${user.age} ans · ${user.activity}) — Aucune mesure disponible`;
+        statusBadge.textContent = 'En attente de mesure';
+        statusBadge.className = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600';
+        grid.innerHTML = `<div class="col-span-3 bg-white rounded-2xl border border-slate-200 p-6 text-sm text-slate-500 text-center">Effectuez une première mesure dans l'onglet <strong>Mesure en direct</strong> pour débloquer votre bilan personnalisé.</div>`;
+        recList.innerHTML = `<li>• Placez votre index sur le capteur MAX30101 au calme pendant 30 à 60 secondes.</li>`;
+        return;
+      }
+
+      subtitle.textContent = `${sample.label} · Profil ${user.name} (${user.age} ans · ${user.activity} · Objectif : ${user.goal})`;
+
+      // Interprétation SpO2
+      let spo2Tag = 'Normale';
+      let spo2Msg = `Votre saturation en oxygène de ${sample.spo2} % indique un transport optimal de l'oxygène dans le sang (valeur attendue au repos : 95 à 100 %).`;
+      if (sample.spo2 < 94) {
+        spo2Tag = 'Vigilance';
+        spo2Msg = `Votre SpO2 mesurée est de ${sample.spo2} % (< 94 %). Vérifiez que votre doigt n'est pas froid ni trop comprimé sur le capteur. Si cette valeur persiste au calme avec un essoufflement, consultez un médecin.`;
+      }
+
+      // Interprétation BPM
+      const refBpm = stats.avgBpm || (user.activity === 'Athlète' || user.activity === 'Sportif régulier' ? 60 : 70);
+      const diffBpm = sample.bpm - refBpm;
+      let bpmTag = 'Équilibré';
+      let bpmMsg = `À ${sample.bpm} BPM, votre rythme cardiaque est cohérent avec votre profil ${user.activity.toLowerCase()} (référence : ${refBpm} bpm).`;
+      if (diffBpm >= 12) {
+        bpmTag = 'Sollicité';
+        bpmMsg = `Votre pouls (${sample.bpm} BPM) dépasse de +${diffBpm} bpm votre référence personnelle (${refBpm} bpm), ce qui reflète un effort récent, du stress ou une récupération incomplète.`;
+      }
+
+      // Interprétation HRV
+      let hrvTag = 'Équilibré';
+      let hrvMsg = sample.hrv > 0
+        ? `Votre RMSSD est de ${sample.hrv} ms. Cet indice reflète la capacité d'adaptation de votre système nerveux autonome.`
+        : `La HRV est en cours de calibrage. Maintenez le doigt immobile pendant 20 secondes pour obtenir le RMSSD.`;
+
+      if (sample.hrv > 0 && stats.avgHrv) {
+        const deltaHrv = sample.hrv - stats.avgHrv;
+        if (deltaHrv <= -10) {
+          hrvTag = 'Fatigue';
+          hrvMsg = `Votre HRV (${sample.hrv} ms) est inférieure à votre moyenne habituelle (${stats.avgHrv} ms), signalant une fatigue accumulée ou un stress physiologique.`;
+        } else if (deltaHrv >= 8) {
+          hrvTag = 'Optimal';
+          hrvMsg = `Votre HRV (${sample.hrv} ms) est supérieure à votre moyenne (${stats.avgHrv} ms), signe d'une excellente récupération parasympathique.`;
+        }
+      }
+
+      const globalAlert = sample.spo2 < 94 || hrvTag === 'Fatigue' || bpmTag === 'Sollicité';
+      statusBadge.textContent = sample.spo2 < 94 ? 'Vigilance SpO2' : globalAlert ? 'Récupération à privilégier' : 'Équilibre physiologique normal';
+      statusBadge.className = `inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border self-start sm:self-auto ${
+        sample.spo2 < 94
+          ? 'bg-rose-50 text-rose-700 border-rose-200'
+          : globalAlert
+            ? 'bg-amber-50 text-amber-700 border-amber-200'
+            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      }`;
+
+      grid.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Fréquence Cardiaque</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${bpmTag}</span>
+          </div>
+          <div class="text-2xl font-bold text-slate-900">${sample.bpm} <span class="text-xs font-medium text-slate-400">BPM</span></div>
+          <p class="text-xs text-slate-600 leading-relaxed">${bpmMsg}</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Oxygénation (SpO2)</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${sample.spo2 >= 94 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${spo2Tag}</span>
+          </div>
+          <div class="text-2xl font-bold text-slate-900">${sample.spo2} <span class="text-xs font-medium text-slate-400">%</span></div>
+          <p class="text-xs text-slate-600 leading-relaxed">${spo2Msg}</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Variabilité HRV</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">${hrvTag}</span>
+          </div>
+          <div class="text-2xl font-bold text-sky-700">${sample.hrv > 0 ? sample.hrv + ' ms' : '--'}</div>
+          <p class="text-xs text-slate-600 leading-relaxed">${hrvMsg}</p>
+        </div>
+      `;
+
+      // Conseils ciblés selon l'objectif
+      const tips = [];
+      if (sample.spo2 < 94) {
+        tips.push('Vigilance médicale : si une SpO2 inférieure à 94 % se confirme au repos après avoir réchauffé vos mains, demandez un avis médical.');
+      }
+      if (user.goal === 'Récupération sportive') {
+        tips.push(hrvTag === 'Fatigue' || bpmTag === 'Sollicité'
+          ? 'Votre récupération est incomplète : privilégiez une séance légère en endurance fondamentale ou du repos aujourd’hui.'
+          : 'Votre système nerveux est bien récupéré : vous pouvez planifier une séance d’entraînement soutenue.');
+      } else if (user.goal === 'Gestion du stress / HRV') {
+        tips.push('Pratiquez 5 minutes de respiration lente (5 secondes d’inspiration, 5 secondes d’expiration) pour stimuler le tonus vagal et augmenter votre RMSSD.');
+      } else {
+        tips.push('Effectuez vos mesures dans des conditions régulières (idéalement assis au calme le matin) afin de suivre l’évolution de votre ligne de base.');
+      }
+      tips.push('Hydratez-vous régulièrement et évitez la caféine juste avant une mesure de référence HRV.');
+
+      recList.innerHTML = tips.map(t => `<li class="flex items-start gap-2.5"><span class="text-sky-600 font-bold">•</span><span>${t}</span></li>`).join('');
+    }
+
+    function renderHistoryTab() {
+      const user = getCurrentUser();
+      if (!user) return;
+      document.getElementById('history-owner-label').textContent = user.name;
+
+      const filter = document.getElementById('history-filter').value;
+      const filtered = user.records.filter(r => filter === 'ALL' || r.context === filter);
+      const tbody = document.getElementById('history-tbody');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-xs text-slate-400">Aucune mesure enregistrée pour ce filtre.</td></tr>`;
+      } else {
+        const reversed = [...filtered].reverse();
+        tbody.innerHTML = reversed.map(r => {
+          const dateStr = new Date(r.timestamp).toLocaleDateString('fr-FR', {
+            day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'
+          });
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="py-3 px-4 text-xs font-medium text-slate-700 whitespace-nowrap">${dateStr}</td>
+              <td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${r.context}</span></td>
+              <td class="py-3 px-4 font-semibold text-slate-900">${r.bpm} <span class="text-xs font-normal text-slate-400">bpm</span></td>
+              <td class="py-3 px-4 font-semibold text-emerald-700">${r.spo2} %</td>
+              <td class="py-3 px-4 font-semibold text-sky-700">${r.hrv > 0 ? r.hrv + ' ms' : '--'}</td>
+              <td class="py-3 px-4 text-xs text-slate-500 max-w-xs truncate">${r.note || '—'}</td>
+              <td class="py-3 px-4 text-right">
+                <button type="button" onclick="deleteHistoryRecord('${r.id}')"
+                  class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 transition" title="Supprimer">
+                  Supprimer
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      drawTrendsCanvas(filtered);
+    }
+
+    function renderProfileTab() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const stats = computeUserStats(user);
+
+      document.getElementById('prof-name').value = user.name;
+      document.getElementById('prof-age').value = user.age;
+      document.getElementById('prof-sex').value = user.sex || 'Non précisé';
+      document.getElementById('prof-activity').value = user.activity || 'Sportif régulier';
+      document.getElementById('prof-goal').value = user.goal || 'Suivi santé quotidien';
+      document.getElementById('prof-ref-bpm').value = user.refBpm || '';
+
+      document.getElementById('stat-avg-bpm').textContent = stats.avgBpm ? `${stats.avgBpm} bpm` : '--';
+      document.getElementById('stat-avg-spo2').textContent = stats.avgSpo2 ? `${stats.avgSpo2} %` : '--';
+      document.getElementById('stat-avg-hrv').textContent = stats.avgHrv ? `${stats.avgHrv} ms` : '--';
+      document.getElementById('stat-count-label').textContent = `${stats.count} mesure${stats.count > 1 ? 's' : ''} enregistrée${stats.count > 1 ? 's' : ''}`;
+    }
+
+    // =========================================================================
+    // 7. NAVIGATION AUTHENTIFICATION & ONGLETS
+    // =========================================================================
+    function renderAuthScreen() {
+      const authScreen = document.getElementById('auth-screen');
+      const appShell = document.getElementById('app-shell');
+      const user = getCurrentUser();
+
+      if (!user) {
+        authScreen.classList.remove('hidden');
+        appShell.classList.add('hidden');
+
+        const listEl = document.getElementById('quick-profiles-list');
+        const boxEl = document.getElementById('quick-profiles-box');
+        const nonGuestUsers = store.users.filter(u => !u.isGuest);
+
+        if (nonGuestUsers.length === 0) {
+          boxEl.classList.add('hidden');
+        } else {
+          boxEl.classList.remove('hidden');
+          listEl.innerHTML = nonGuestUsers.map(u => {
+            const initials = u.name.split(' ').map(s => s[0]).join('').toUpperCase().slice(0, 2);
+            return `
+              <button type="button" onclick="quickLoginUser('${u.id}')"
+                class="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-sky-500 hover:bg-sky-50/40 transition text-left">
+                <div class="flex items-center gap-3">
+                  <span class="w-8 h-8 rounded-lg bg-sky-100 text-sky-800 text-xs font-bold flex items-center justify-center">${initials}</span>
+                  <div>
+                    <div class="text-sm font-semibold text-slate-900">${u.name}</div>
+                    <div class="text-[11px] text-slate-500">${u.age} ans · ${u.activity}</div>
+                  </div>
+                </div>
+                <span class="text-xs font-semibold text-sky-700">Ouvrir →</span>
+              </button>
+            `;
+          }).join('');
+        }
+      } else {
+        authScreen.classList.add('hidden');
+        appShell.classList.remove('hidden');
+
+        const initials = user.name.split(' ').map(s => s[0]).join('').toUpperCase().slice(0, 2);
+        document.getElementById('header-user-avatar').textContent = initials || 'U';
+        document.getElementById('header-user-name').textContent = user.name;
+
+        switchMainTab('live');
+      }
+    }
+
+    function switchMainTab(tabKey) {
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tabKey;
+        btn.className = active
+          ? 'nav-tab whitespace-nowrap px-4 py-3 text-sm font-semibold border-b-2 border-sky-600 text-sky-700 transition'
+          : 'nav-tab whitespace-nowrap px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition';
+      });
+
+      ['live', 'analysis', 'history', 'profile'].forEach(key => {
+        const panel = document.getElementById(`tab-${key}`);
+        if (key === tabKey) panel.classList.remove('hidden');
+        else panel.classList.add('hidden');
+      });
+
+      if (tabKey === 'analysis') renderAnalysisTab();
+      if (tabKey === 'history') renderHistoryTab();
+      if (tabKey === 'profile') renderProfileTab();
+    }
+
+    window.quickLoginUser = function(userId) {
+      store.currentUserId = userId;
+      saveStore();
+      renderAuthScreen();
+      showToast(`Bienvenue ${getCurrentUser().name} !`, 'success');
+    };
+
+    window.deleteHistoryRecord = function(recordId) {
+      const user = getCurrentUser();
+      if (!user) return;
+      user.records = user.records.filter(r => r.id !== recordId);
+      saveStore();
+      renderHistoryTab();
+      showToast('Mesure supprimée.', 'info');
+    };
+
+    // =========================================================================
+    // 8. ÉVÉNEMENTS DOM
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      // Onglets Connexion / Inscription sur l'écran d'accueil
+      const tabLogin = document.getElementById('auth-tab-login');
+      const tabReg = document.getElementById('auth-tab-register');
+      const panelLogin = document.getElementById('auth-panel-login');
+      const panelReg = document.getElementById('register-form');
+
+      tabLogin.addEventListener('click', () => {
+        tabLogin.className = 'py-3.5 text-sm font-semibold text-sky-700 border-b-2 border-sky-600 bg-white transition';
+        tabReg.className = 'py-3.5 text-sm font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent transition';
+        panelLogin.classList.remove('hidden');
+        panelReg.classList.add('hidden');
+      });
+
+      tabReg.addEventListener('click', () => {
+        tabReg.className = 'py-3.5 text-sm font-semibold text-sky-700 border-b-2 border-sky-600 bg-white transition';
+        tabLogin.className = 'py-3.5 text-sm font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent transition';
+        panelReg.classList.remove('hidden');
+        panelLogin.classList.add('hidden');
+      });
+
+      // Soumission Connexion classique
+      document.getElementById('login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const idInput = document.getElementById('login-identifier').value.trim().toLowerCase();
+        const pwdInput = document.getElementById('login-password').value;
+
+        const found = store.users.find(u =>
+          !u.isGuest &&
+          (u.identifier.toLowerCase() === idInput || u.name.toLowerCase() === idInput) &&
+          u.password === pwdInput
+        );
+
+        if (!found) {
+          showToast('Identifiant ou mot de passe incorrect.', 'error');
+          return;
+        }
+
+        store.currentUserId = found.id;
+        saveStore();
+        renderAuthScreen();
+        showToast(`Connexion réussie. Bonjour ${found.name} !`, 'success');
+      });
+
+      // Soumission Inscription
+      document.getElementById('register-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('reg-name').value.trim();
+        const age = Number(document.getElementById('reg-age').value) || 28;
+        const sex = document.getElementById('reg-sex').value;
+        const activity = document.getElementById('reg-activity').value;
+        const goal = document.getElementById('reg-goal').value;
+        const identifier = document.getElementById('reg-identifier').value.trim();
+        const password = document.getElementById('reg-password').value;
+
+        if (!name || !identifier) return;
+
+        const exists = store.users.some(u => !u.isGuest && u.identifier.toLowerCase() === identifier.toLowerCase());
+        if (exists) {
+          showToast('Cet identifiant est déjà utilisé par un autre profil.', 'warning');
+          return;
+        }
+
+        const newUser = {
+          id: 'usr_' + Date.now(),
+          name,
+          identifier,
+          password,
+          age,
+          sex,
+          activity,
+          goal,
+          refBpm: null,
+          isGuest: false,
+          records: []
+        };
+
+        store.users.push(newUser);
+        store.currentUserId = newUser.id;
+        saveStore();
+        renderAuthScreen();
+        showToast(`Bienvenue ${name} ! Votre profil est prêt.`, 'success');
+      });
+
+      // Accès rapide Invité / Démo
+      document.getElementById('btn-guest-access').addEventListener('click', () => {
+        let guest = store.users.find(u => u.isGuest);
+        if (!guest) {
+          guest = {
+            id: 'guest_demo',
+            name: 'Invité Démo',
+            identifier: 'invite',
+            password: '',
+            age: 30,
+            sex: 'Non précisé',
+            activity: 'Modéré',
+            goal: 'Suivi santé quotidien',
+            refBpm: null,
+            isGuest: true,
+            records: []
+          };
+          store.users.push(guest);
+        }
+        store.currentUserId = guest.id;
+        saveStore();
+        renderAuthScreen();
+        showToast('Session Invité ouverte.', 'info');
+      });
+
+      // Déconnexion / Changement de profil
+      const logoutFn = () => {
+        store.currentUserId = null;
+        saveStore();
+        renderAuthScreen();
+      };
+      document.getElementById('btn-logout').addEventListener('click', logoutFn);
+      document.getElementById('btn-profile-switch').addEventListener('click', logoutFn);
+
+      // Navigation entre les 4 onglets
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchMainTab(btn.dataset.tab));
+      });
+
+      // Contrôles BLE & Simulation
+      document.getElementById('btn-ble-connect').addEventListener('click', handleBLEButtonClick);
+      document.getElementById('btn-sim-toggle').addEventListener('click', toggleSimulation);
+
+      // Enregistrement d'une mesure
+      document.getElementById('btn-save-measure').addEventListener('click', () => {
+        const user = getCurrentUser();
+        if (!user) return;
+        if (telemetry.mode === 'disconnected' || !telemetry.finger || telemetry.bpm <= 0) {
+          showToast('Connectez le capteur (ou la simulation) et posez votre doigt avant d’enregistrer.', 'warning');
+          return;
+        }
+        const context = document.getElementById('measure-context').value;
+        const note = document.getElementById('measure-note').value.trim();
+
+        user.records.push({
+          id: 'rec_' + Date.now(),
+          timestamp: Date.now(),
+          context,
+          bpm: Math.round(telemetry.bpm),
+          spo2: telemetry.spo2 > 0 ? telemetry.spo2 : 98,
+          hrv: telemetry.ready ? Math.round(telemetry.hrv) : 0,
+          note
+        });
+        document.getElementById('measure-note').value = '';
+        saveStore();
+        showToast('Mesure enregistrée dans votre historique.', 'success');
+      });
+
+      // Filtre & Exports Historique
+      document.getElementById('history-filter').addEventListener('change', renderHistoryTab);
+
+      document.getElementById('btn-export-csv').addEventListener('click', () => {
+        const user = getCurrentUser();
+        if (!user || !user.records.length) {
+          showToast('Aucune mesure à exporter.', 'warning');
+          return;
+        }
+        const header = 'Date_ISO;Utilisateur;Contexte;BPM;SpO2_%;HRV_RMSSD_ms;Note';
+        const rows = user.records.map(r =>
+          `${new Date(r.timestamp).toISOString()};"${user.name}";"${r.context}";${r.bpm};${r.spo2};${r.hrv};"${(r.note || '').replace(/"/g, '""')}"`
+        );
+        const blob = new Blob(['\uFEFF' + [header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `OxyPulse_${user.name.replace(/\s+/g, '_')}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Fichier CSV exporté.', 'success');
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const user = getCurrentUser();
+        if (!user) return;
+        const payload = JSON.stringify({
+          utilisateur: { nom: user.name, age: user.age, activite: user.activity, objectif: user.goal },
+          mesures: user.records
+        }, null, 2);
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `OxyPulse_${user.name.replace(/\s+/g, '_')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Fichier JSON exporté.', 'success');
+      });
+
+      // Mise à jour du profil
+      document.getElementById('profile-edit-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const user = getCurrentUser();
+        if (!user) return;
+        user.name = document.getElementById('prof-name').value.trim() || user.name;
+        user.age = Number(document.getElementById('prof-age').value) || user.age;
+        user.sex = document.getElementById('prof-sex').value;
+        user.activity = document.getElementById('prof-activity').value;
+        user.goal = document.getElementById('prof-goal').value;
+        const refVal = document.getElementById('prof-ref-bpm').value;
+        user.refBpm = refVal ? Number(refVal) : null;
+
+        saveStore();
+        const initials = user.name.split(' ').map(s => s[0]).join('').toUpperCase().slice(0, 2);
+        document.getElementById('header-user-avatar').textContent = initials || 'U';
+        document.getElementById('header-user-name').textContent = user.name;
+        renderProfileTab();
+        showToast('Profil mis à jour.', 'success');
+      });
+
+      // Suppression du profil actif
+      document.getElementById('btn-delete-account').addEventListener('click', () => {
+        const user = getCurrentUser();
+        if (!user) return;
+        store.users = store.users.filter(u => u.id !== user.id);
+        store.currentUserId = null;
+        saveStore();
+        renderAuthScreen();
+        showToast('Profil supprimé.', 'info');
       });
 
       window.addEventListener('resize', () => {
-        renderHistoryTableAndChart();
+        if (!document.getElementById('tab-history').classList.contains('hidden')) {
+          renderHistoryTab();
+        }
       });
 
-      refreshAllUI();
-      requestAnimationFrame(renderPPGCanvas);
+      renderAuthScreen();
+      requestAnimationFrame(renderPPGCanvasLoop);
     });
   </script>
 </body>
